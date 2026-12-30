@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Trash2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -15,6 +15,17 @@ const names = {
   orders: "đơn hàng",
   credentials: "tài khoản",
 };
+function onBackdrop(e: MouseEvent<HTMLDialogElement>) {
+  if (e.target !== e.currentTarget) return false;
+  const { left, right, top, bottom } = e.currentTarget.getBoundingClientRect();
+  return (
+    e.clientX < left ||
+    e.clientX >= right ||
+    e.clientY < top ||
+    e.clientY >= bottom
+  );
+}
+
 export function EditDialog({
   editor,
   close,
@@ -26,6 +37,7 @@ export function EditDialog({
   const client = useQueryClient();
   const { customers, credentials, notify } = useLedger();
   const dialog = useRef<HTMLDialogElement>(null);
+  const startedOutside = useRef(false);
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -125,6 +137,13 @@ export function EditDialog({
     <dialog
       ref={dialog}
       aria-labelledby="title"
+      onPointerDown={(e) => {
+        startedOutside.current = !busy && onBackdrop(e);
+      }}
+      onClick={(e) => {
+        if (!busy && startedOutside.current && onBackdrop(e)) close();
+        startedOutside.current = false;
+      }}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) close();
