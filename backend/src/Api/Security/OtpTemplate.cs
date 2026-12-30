@@ -1,0 +1,83 @@
+using System.Net;
+
+namespace Api.Security;
+
+public partial record AccountMail
+{
+    string Greeting => string.IsNullOrWhiteSpace(DisplayName)
+        ? "Xin chào,"
+        : $"Xin chào {string.Join(" ", DisplayName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))},";
+
+    const string Prompt = "Nhập mã dưới đây để ";
+    string ActionText => Recovery ? "đặt lại mật khẩu LearnLedger." : "hoàn tất đăng ký LearnLedger.";
+    string HtmlInstruction => Prompt + ActionText.Replace(" ", "&nbsp;");
+
+    const string Warning = "Không chia sẻ mã này với bất kỳ ai.";
+    const string Ignore = "Nếu bạn không yêu cầu mã này, hãy bỏ qua email này.";
+
+    public string Text => $"""
+        LearnLedger | {Subject}
+
+        {Greeting}
+        {Prompt}{ActionText}
+
+        Mã OTP: {Code}
+        Mã chỉ dùng một lần và có hiệu lực trong 10 phút.
+        {Warning}
+
+        LearnLedger
+        {Ignore}
+        """;
+
+    public string Html => $"""
+        <!doctype html>
+        <html lang="vi" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <meta name="color-scheme" content="dark">
+          <meta name="supported-color-schemes" content="dark">
+          <title>{WebUtility.HtmlEncode(Subject)} | LearnLedger</title>
+        </head>
+        <body bgcolor="#0D1017" style="margin:0;padding:0;background-color:#0D1017;color:#F6F7FA;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
+          <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{WebUtility.HtmlEncode(Subject)} trên LearnLedger. Mã của bạn có hiệu lực trong 10 phút.</div>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#0D1017" style="background-color:#0D1017;border-collapse:collapse;">
+            <tr><td align="center" style="padding:32px 16px 28px;">
+              <!--[if mso]><table role="presentation" align="center" width="536" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+              <table role="presentation" width="100%" align="center" cellpadding="0" cellspacing="0" border="0" style="max-width:536px;table-layout:fixed;">
+                <tr><td align="center" style="padding:0 0 24px;">
+                  <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0">
+                    <tr>
+                      <td width="44" height="44" align="center" valign="middle" style="width:44px;height:44px;font-size:0;line-height:0;"><img src="cid:{LogoId}" width="44" alt="" style="display:block;border:0;width:44px;height:auto;"></td>
+                      <td valign="middle" style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:30px;font-weight:bold;letter-spacing:-0.8px;color:#F6F7FA;">Learn<span style="color:#F0A840;">Ledger</span></td>
+                    </tr>
+                  </table>
+                </td></tr>
+                <tr><td bgcolor="#151A23" align="center" style="background-color:#151A23;border:1px solid #26303F;border-radius:20px;padding:32px 6% 30px;">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;">
+                    <tr><td align="center" style="font-family:Arial,Helvetica,sans-serif;color:#F6F7FA;font-size:28px;font-weight:bold;letter-spacing:-0.6px;line-height:36px;">{WebUtility.HtmlEncode(Subject)}</td></tr>
+                    <tr><td align="center" style="padding:20px 0 6px;font-family:Arial,Helvetica,sans-serif;color:#EDF0F6;font-size:16px;line-height:24px;overflow-wrap:anywhere;word-break:break-word;">{WebUtility.HtmlEncode(Greeting)}</td></tr>
+                    <tr><td align="center" style="font-family:Arial,Helvetica,sans-serif;color:#B7C1D0;font-size:15px;line-height:24px;">{HtmlInstruction}</td></tr>
+                    <tr><td style="padding:24px 0 22px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                        <tr><td align="center" bgcolor="#0D1017" style="background-color:#0D1017;border:1px solid #354052;border-radius:14px;padding:20px 0 18px;">
+                          <div style="font-family:Arial,Helvetica,sans-serif;color:#ADB9CB;font-size:11px;line-height:16px;letter-spacing:2px;font-weight:bold;">MÃ OTP</div>
+                          <div dir="ltr" style="padding:6px 0 6px 7px;font-family:'Courier New',Courier,monospace;font-size:46px;line-height:56px;font-weight:bold;color:#F0A840;letter-spacing:7px;white-space:nowrap;">{WebUtility.HtmlEncode(Code)}</div>
+                          <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#ADB9CB;">Có hiệu lực trong <strong style="color:#F6F7FA;">10 phút</strong></div>
+                        </td></tr>
+                      </table>
+                    </td></tr>
+                    <tr><td align="center" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#B7C1D0;">Mã chỉ dùng một lần.<br><strong style="color:#E1E6EE;">{Warning}</strong></td></tr>
+                  </table>
+                </td></tr>
+                <tr><td align="center" style="padding:24px 8px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#97A4B8;">
+                  <strong style="color:#B7C1D0;">LearnLedger</strong><br>{Ignore}
+                </td></tr>
+              </table>
+              <!--[if mso]></td></tr></table><![endif]-->
+            </td></tr>
+          </table>
+        </body>
+        </html>
+        """;
+}

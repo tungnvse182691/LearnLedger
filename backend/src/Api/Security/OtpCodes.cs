@@ -36,7 +36,7 @@ public sealed class OtpCodes(string base64Key)
         user.OtpPreviousSent = user.OtpLastSent;
         user.OtpLastSent = now;
         user.OtpVersion = Guid.NewGuid();
-        return new AccountMail(user.Email, reset ? "Đặt lại mật khẩu" : "Xác thực email", code);
+        return new AccountMail(user.Email, reset ? "Đặt lại mật khẩu" : "Xác thực email", code, user.DisplayName, reset);
     }
 
     static IResult Invalid() => Results.BadRequest(new { message = "Mã OTP không hợp lệ hoặc đã hết hạn." });

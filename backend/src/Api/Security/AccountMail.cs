@@ -7,7 +7,7 @@ using MimeKit;
 
 namespace Api.Security;
 
-public record AccountMail(string To, string Subject, string Code)
+public partial record AccountMail(string To, string Subject, string Code, string? DisplayName = null, bool Recovery = false)
 {
     public const string LogoId = "logo@learnledger";
     public static readonly byte[] Logo = ReadLogo();
@@ -21,19 +21,6 @@ public record AccountMail(string To, string Subject, string Code)
     }
 
     public override string ToString() => "LearnLedger OTP";
-    public string Text => $"LearnLedger — {Subject}\nMã OTP của bạn là {Code}. Mã dùng một lần, có hiệu lực trong 10 phút. Không chia sẻ mã với bất kỳ ai. Nếu bạn không yêu cầu, hãy bỏ qua email này.";
-    public string Html => $"""
-        <!doctype html><html lang="vi"><body style="margin:0;background:#f4f5f7;padding:24px 10px">
-        <div style="max-width:480px;margin:auto;padding:30px;background:white;border-radius:16px;color:#1a1e26;font:16px/1.6 Arial,sans-serif">
-        <img src="cid:{LogoId}" alt="LearnLedger" width="44" height="44" style="vertical-align:middle">
-        <strong style="font-size:21px">&nbsp;LearnLedger</strong>
-        <h1 style="font-size:24px">{Subject}</h1>
-        <p>Nhập mã OTP sau vào LearnLedger để tiếp tục.</p>
-        <div style="background:#fff4df;text-align:center;padding:16px 0;border-radius:12px;font:bold 36px monospace;letter-spacing:5px">{Code}</div>
-        <p>Mã chỉ dùng một lần và có hiệu lực trong <b>10 phút</b>. Không chia sẻ mã với bất kỳ ai.</p>
-        <p style="color:#58606e;font-size:14px">Nếu bạn không yêu cầu, hãy bỏ qua email này.</p></div></body></html>
-        """;
-
     public static void Configure(WebApplicationBuilder builder)
     {
         var config = builder.Configuration;

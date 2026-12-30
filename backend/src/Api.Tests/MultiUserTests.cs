@@ -242,6 +242,28 @@ public class MultiUserTests
         }
     }
 
+    [Theory]
+    [InlineData(false, "hoàn tất đăng ký")]
+    [InlineData(true, "đặt lại mật khẩu")]
+    public void OtpTemplatePersonalizesBothAlternativesSafely(bool recovery, string action)
+    {
+        var mail = new AccountMail(ApiFactory.NewEmail(), recovery ? "Đặt lại mật khẩu" : "Xác thực email",
+            "012345", "Minh <Anh> & An", recovery);
+        Assert.Contains("Minh &lt;Anh&gt; &amp; An", mail.Html);
+        Assert.Contains("Xin chào Minh <Anh> & An,", mail.Text);
+        Assert.Contains("Xin chào,", System.Net.WebUtility.HtmlDecode((mail with { DisplayName = null }).Html));
+        Assert.Contains("Xin chào,", (mail with { DisplayName = " " }).Text);
+        foreach (var body in new[] { mail.Text, System.Net.WebUtility.HtmlDecode(mail.Html).Replace('\u00a0', ' ') })
+        {
+            Assert.Contains(action, body);
+            Assert.Contains("10 phút", body);
+            Assert.Contains("Không chia sẻ", body);
+            Assert.Contains("012345", body);
+        }
+        Assert.DoesNotContain("<script", mail.Html);
+        Assert.DoesNotContain("https://", mail.Html);
+    }
+
     [Fact]
     public async Task ResendSendsVietnameseHtmlAndPlainText()
     {
