@@ -44,6 +44,11 @@ namespace Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("note");
 
+                    b.Property<Guid>("OwnerId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.Property<byte[]>("PasswordCiphertext")
                         .IsRequired()
                         .HasColumnType("bytea")
@@ -65,7 +70,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId");
+                    b.HasIndex("OwnerId", "CustomerId");
 
                     b.ToTable("credentials", "learnledger");
                 });
@@ -100,6 +105,11 @@ namespace Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("note");
+
+                    b.Property<Guid>("OwnerId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -152,6 +162,11 @@ namespace Api.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("other_cost");
 
+                    b.Property<Guid>("OwnerId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.Property<long>("PaidAmount")
                         .HasColumnType("bigint")
                         .HasColumnName("paid_amount");
@@ -180,11 +195,11 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CredentialId");
+                    b.HasIndex("OwnerId", "CredentialId");
 
-                    b.HasIndex("CustomerId");
+                    b.HasIndex("OwnerId", "CustomerId");
 
-                    b.HasIndex("ReceivedDate");
+                    b.HasIndex("OwnerId", "ReceivedDate");
 
                     b.ToTable("orders", "learnledger", t =>
                         {
@@ -196,25 +211,120 @@ namespace Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Api.Data.User", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_verified");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
+
+                    b.Property<DateTime?>("ResetExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reset_expires_at");
+
+                    b.Property<string>("ResetHash")
+                        .HasColumnType("text")
+                        .HasColumnName("reset_hash");
+
+                    b.Property<Guid>("SessionVersion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_version");
+
+                    b.Property<DateTime?>("VerificationExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verification_expires_at");
+
+                    b.Property<string>("VerificationHash")
+                        .HasColumnType("text")
+                        .HasColumnName("verification_hash");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("ResetHash")
+                        .IsUnique();
+
+                    b.HasIndex("VerificationHash")
+                        .IsUnique();
+
+                    b.ToTable("users", "learnledger");
+                });
+
             modelBuilder.Entity("Api.Data.Credential", b =>
                 {
+                    b.HasOne("Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Api.Data.Customer", null)
                         .WithMany()
-                        .HasForeignKey("CustomerId")
+                        .HasForeignKey("OwnerId", "CustomerId")
+                        .HasPrincipalKey("OwnerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Api.Data.Customer", b =>
+                {
+                    b.HasOne("Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Api.Data.Order", b =>
                 {
+                    b.HasOne("Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Api.Data.Credential", null)
                         .WithMany()
-                        .HasForeignKey("CredentialId")
+                        .HasForeignKey("OwnerId", "CredentialId")
+                        .HasPrincipalKey("OwnerId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Api.Data.Customer", null)
                         .WithMany()
-                        .HasForeignKey("CustomerId")
+                        .HasForeignKey("OwnerId", "CustomerId")
+                        .HasPrincipalKey("OwnerId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

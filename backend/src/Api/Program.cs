@@ -34,8 +34,9 @@ foreach (var origin in origins)
 }
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowCredentials()
     .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type")));
-var admin = new Admin(Required("ADMIN_USERNAME"), Required("ADMIN_PASSWORD"));
-builder.Services.AddSingleton(admin);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<Passwords>();
+AccountMail.Configure(builder, origins);
 builder.Services.AddSingleton(new CredentialCipher(Required("CREDENTIAL_KEY")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -48,13 +49,14 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     o.Cookie.SameSite = dev ? SameSiteMode.Lax : SameSiteMode.None;
     o.ExpireTimeSpan = TimeSpan.FromHours(8);
     o.SlidingExpiration = false;
+    o.Events.OnValidatePrincipal = Auth.ValidateSession;
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
 });
 builder.Services.AddAuthorization(o =>
 {
     o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser()
-        .RequireUserName(admin.Name).Build();
+        .RequireClaim(System.Security.Claims.ClaimTypes.NameIdentifier).Build();
     o.FallbackPolicy = o.DefaultPolicy;
 });
 LoginGuard.Configure(builder.Services);

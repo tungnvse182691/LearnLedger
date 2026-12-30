@@ -1,8 +1,30 @@
 namespace Api.Data;
 
+public sealed class User
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Email { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public bool EmailVerified { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? DeletedAt { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PasswordHash { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid SessionVersion { get; set; } = Guid.NewGuid();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? VerificationHash { get; set; }
+    public DateTime? VerificationExpiresAt { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ResetHash { get; set; }
+    public DateTime? ResetExpiresAt { get; set; }
+}
+
 public abstract class Record
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid OwnerId { get; set; }
     public string Note { get; set; } = "";
     public DateTimeOffset? DeletedAt { get; set; }
 }

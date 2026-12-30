@@ -10,8 +10,9 @@ Cần .NET SDK 10. Chạy lệnh từ thư mục `backend`. Trên máy đã cài
 | --- | --- |
 | `DATABASE_URL` | Chuỗi kết nối dạng Npgsql với Host, Port, Database, Username và Password. Dùng Supabase Session pooler cổng 5432 với role riêng của API. |
 | `CREDENTIAL_KEY` | Base64 của đúng 32 byte ngẫu nhiên. Sao lưu an toàn trước khi lưu dữ liệu. Thay khoá phải giải mã và mã hoá lại dữ liệu cũ. |
-| `ADMIN_USERNAME` | Tên người quản trị duy nhất. |
-| `ADMIN_PASSWORD` | Mật khẩu ngẫu nhiên dài ít nhất 12 ký tự. Khi khởi động ứng dụng băm bằng PasswordHasher của .NET với PBKDF2. |
+| `RESEND_API_KEY` | Khóa Resend trong môi trường máy chủ. Thiếu khóa ngoài Development sẽ dừng khởi động với lỗi cấu hình. |
+| `RESEND_FROM` | Địa chỉ gửi đã xác minh tại Resend, có thể kèm tên LearnLedger. Bắt buộc khi có khóa. |
+| `FRONTEND_URL` | Origin nhận liên kết, phải nằm trong CORS_ORIGINS. Mặc định http://localhost:5173 khi phát triển và https://learnledger-theta.vercel.app khi chạy production. |
 | `CORS_ORIGINS` | Các origin cách nhau bằng dấu phẩy. Production chỉ dùng https://learnledger-theta.vercel.app. Development có thể thêm http://localhost:5173. |
 | `ASPNETCORE_ENVIRONMENT` | Development khi chạy HTTP local, Production trên Render. |
 | `PORT` | Render tự cấp. Nếu không có, dùng cấu hình URL của ASP.NET Core. |
@@ -37,7 +38,7 @@ dotnet run --project src/Api --urls http://localhost:5168
 
 Project Supabase `learnledger` dùng schema riêng `learnledger`. Kết nối Supabase kiểm tra máy chủ bằng VerifyFull và [chứng chỉ CA công khai của Supabase](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) trong `src/Api/supabase-ca.crt`. Đây là chứng chỉ công khai, không chứa khoá riêng.
 
-Migration đầu tiên đã được áp dụng. Với DB mới, quản trị viên cần tạo role đăng nhập `learnledger_api` có mật khẩu ngẫu nhiên riêng, không có quyền quản trị, tạo DB, tạo role hoặc bỏ qua RLS. Chạy migration bằng tài khoản chủ schema. Không dùng tài khoản chủ schema để chạy API. Role ứng dụng chỉ được SELECT, INSERT và UPDATE trên ba bảng nghiệp vụ, có RLS riêng và không có quyền DELETE. Không cấp quyền cho client Supabase.
+Đã áp dụng InitialLedger và MultiUser. MultiUser dừng nếu ba bảng nghiệp vụ có dữ liệu cũ. Cần lập ánh xạ chủ sở hữu đã xác minh trước khi chuyển một DB có dữ liệu. Với DB mới, quản trị viên cần tạo role đăng nhập `learnledger_api` có mật khẩu ngẫu nhiên riêng, không có quyền quản trị, tạo DB, tạo role hoặc bỏ qua RLS. Chạy migration bằng tài khoản chủ schema. Không dùng tài khoản chủ schema để chạy API. Role ứng dụng chỉ được SELECT, INSERT và UPDATE trên users và ba bảng nghiệp vụ, có RLS riêng và không có quyền DELETE. Không cấp quyền cho client Supabase.
 
 ```powershell
 dotnet tool restore
@@ -48,13 +49,18 @@ dotnet ef migrations script --project src/Api --no-transactions -o obj/initial.s
 
 ## Hợp đồng HTTP
 
-Tất cả đường dẫn dưới đây trừ health và auth yêu cầu cookie phiên. Gửi JSON camelCase, ID dạng UUID, ngày dạng YYYY-MM-DD và tiền nguyên VND. Khi dùng trình duyệt cần gửi credentials. Phiên có thời hạn 8 giờ, mất hiệu lực khi tiến trình khởi động lại do khoá bảo vệ cookie nằm trong bộ nhớ. Production dùng HttpOnly, Secure, SameSite=None. Khi nối FE cần kiểm tra chính sách cookie bên thứ ba trên trình duyệt đích.
+Các API dữ liệu và logout yêu cầu cookie phiên. Gửi JSON camelCase, ID dạng UUID, ngày dạng YYYY-MM-DD và tiền nguyên VND. Khi dùng trình duyệt cần gửi credentials. Phiên có thời hạn 8 giờ, mất hiệu lực khi tiến trình khởi động lại do khoá bảo vệ cookie nằm trong bộ nhớ. Production dùng HttpOnly, Secure, SameSite=None. Khi nối FE cần kiểm tra chính sách cookie bên thứ ba trên trình duyệt đích.
 
 | Phương thức | Đường dẫn | Kết quả |
 | --- | --- | --- |
-| POST | /api/auth/login | Nhận username và password, sai trả 401 |
+| POST | /api/auth/register | email, password, displayName. Trả 202 và message chung kể cả khi email trùng |
+| POST | /api/auth/verify-email | token. Thành công trả 204 |
+| POST | /api/auth/resend-verification | email. Trả 202 và message chung |
+| POST | /api/auth/forgot-password | email. Trả 202 và message chung |
+| POST | /api/auth/reset-password | token, newPassword. Trả 204 và vô hiệu hóa toàn bộ phiên cũ |
+| POST | /api/auth/login | email, password. Trả 200 kèm phiên như /me. Sai thông tin hoặc chưa xác thực trả 401 chung |
 | POST | /api/auth/logout | Xoá cookie |
-| GET | /api/auth/me | Trạng thái authenticated |
+| GET | /api/auth/me | 200 với authenticated và user, kể cả khi chưa đăng nhập |
 | GET, POST | /api/customers | Danh sách, tạo khách |
 | GET, PUT, DELETE | /api/customers/{id} | Chi tiết gồm credentials và orders, cập nhật, xoá mềm cả khách và dữ liệu liên quan |
 | GET, POST | /api/credentials | Danh sách, tạo tài khoản |
@@ -65,24 +71,35 @@ Tất cả đường dẫn dưới đây trừ health và auth yêu cầu cookie
 | GET | /api/dashboard/summary | current, previous, months, allProfit, due, working, urgent |
 | GET | /health | 200 khi API hoạt động |
 
-Có 18 endpoint nghiệp vụ và một endpoint health. POST tạo trả 201, PUT trả 200, DELETE trả 204. Bản đã xoá trả 404. Không có mật khẩu hay bản mã trong danh sách, chi tiết khách và phản hồi ghi tài khoản. PUT tài khoản bỏ trống mật khẩu sẽ giữ mật khẩu cũ. Mật khẩu khách dùng AES-256-GCM với nonce ngẫu nhiên 12 byte, tag 16 byte và ID tài khoản làm dữ liệu xác thực bổ sung.
+### Luồng tài khoản cho frontend
+
+- Có 23 endpoint API và một endpoint health. Gửi JSON với `credentials: "include"`. Đăng nhập bằng email thay cho username quản trị cũ. Email tối đa 254 ký tự, bỏ khoảng trắng hai đầu và chuyển chữ thường. Tên hiển thị từ 1 đến 100 ký tự. Mật khẩu mới từ 12 đến 1024 ký tự, không được toàn khoảng trắng, được băm bằng PasswordHasher PBKDF2 với 210.000 vòng.
+- Đăng ký xong, hiển thị hướng dẫn kiểm tra email. FE đọc fragment `/xac-thuc-email#token=…` hoặc `/dat-lai-mat-khau#token=…`, xóa fragment khỏi lịch sử bằng history.replaceState và gửi token trong JSON của endpoint tương ứng. Không đưa token vào query, log hoặc dịch vụ phân tích. Xác thực xong cần đăng nhập. Khi reset thành công chuyển về đăng nhập.
+- Token ngẫu nhiên 32 byte, mã hóa base64url. DB chỉ lưu SHA-256. Xác thực có hạn 24 giờ, đặt lại có hạn 30 phút. Liên kết mới thay thế liên kết cùng loại. Mỗi token chỉ được dùng một lần. Token sai, hết hạn hoặc đã dùng trả 400 và message chung. Dữ liệu không hợp lệ trả 400. API giới hạn tần suất trả 429 kèm Retry-After tính bằng giây.
+- Phản hồi login và me có dạng `{ "authenticated": true, "user": { "id": "…", "email": "…", "displayName": "…", "emailVerified": true } }`. Khi chưa đăng nhập, me trả `{ "authenticated": false, "user": null }`. API dữ liệu trả 401 khi phiên thiếu hoặc hết hiệu lực.
+- Server lấy ownerId từ phiên đã xác minh. Không gửi ownerId từ FE. EF Core lọc theo chủ và deletedAt, khóa ngoại ghép ngăn liên kết khác chủ. ID thuộc người khác trả 404, kể cả khi xem mật khẩu hoặc gắn tài khoản vào đơn. Dashboard và các danh sách chỉ chứa dữ liệu của người đang đăng nhập. RLS giới hạn role truy cập schema, phân quyền người dùng nằm ở API.
+- Chỉ trong Development khi thiếu khóa, hệ thống ghi link vào log local để thử. Bảo vệ log này như mật khẩu, không chuyển tiếp ra ngoài. Khi có khóa, email qua Resend chạy trong hàng đợi bộ nhớ tối đa 256 thư. 202 xác nhận đã tiếp nhận yêu cầu, không bảo đảm đã giao thư. Nếu tiến trình dừng, hàng đợi đầy hoặc gửi lỗi, người dùng có thể yêu cầu liên kết mới. Lỗi gửi được ghi chung, không ghi địa chỉ hoặc token.
+
+### Dữ liệu nghiệp vụ
+
+POST tạo trả 201, PUT trả 200, DELETE trả 204. Bản đã xoá trả 404. Không có mật khẩu hay bản mã trong danh sách, chi tiết khách và phản hồi ghi tài khoản. PUT tài khoản bỏ trống mật khẩu sẽ giữ mật khẩu cũ. Mật khẩu khách dùng AES-256-GCM với nonce ngẫu nhiên 12 byte, tag 16 byte và ID tài khoản làm dữ liệu xác thực bổ sung.
 
 Đơn chấp nhận credentialId, completedDate rỗng hoặc null. Số tiền từ 0 đến 999.999.999.999 đồng theo giới hạn 12 chữ số của giao diện. `chua-thu` và `da-thu-du` tự tính số thu nếu thiếu, từ chối giá trị mâu thuẫn. `da-coc` yêu cầu lớn hơn 0 và nhỏ hơn giá. Trạng thái `xong` độc lập với thanh toán. Lỗi dữ liệu trả 400 kèm message tiếng Việt. Thống kê theo ngày nhận, tháng hiện tại tính theo UTC+7. Bỏ đơn huỷ và bản đã xoá. Danh sách sắp tới hạn gồm cả đơn quá hạn chưa xong như FE.
 
 ## Bảo mật và vận hành
 
 - Production chuyển hướng HTTP sang HTTPS (308) và đặt HSTS một năm trên HTTPS. Riêng `/health` cho phép kiểm tra nội bộ qua HTTP. Sau reverse proxy, kiểm tra `X-Forwarded-Proto` và `X-Forwarded-For` từ đúng proxy tin cậy trước khi mở dịch vụ để tránh vòng lặp chuyển hướng hoặc dùng chung IP. Ứng dụng chỉ đọc một bước chuyển tiếp. Development cho phép HTTP local với SameSite=Lax.
-- Chỉ login, trạng thái phiên và health cho phép truy cập ẩn danh. Các API khác kiểm tra danh tính quản trị từ cookie ở server. JSON tối đa 64 KiB và 12 tầng, không nhận thuộc tính trùng. Tên khách tối đa 160, liên hệ 320, nền tảng 100, tên đăng nhập 254, mật khẩu 1024, tên môn 250 và ghi chú 4000 ký tự. Truy vấn nghiệp vụ dùng LINQ của EF Core.
-- Chỉ login giới hạn 10 yêu cầu/phút/IP. Sau 5 lần sai liên tiếp cách nhau dưới 5 phút, IP bị chặn 5 phút (429 kèm Retry-After). Thành công đặt lại bộ đếm sai. Trạng thái ở bộ nhớ từng tiến trình, mất khi khởi động lại, không chia sẻ giữa các replica. Không khoá các phiên đang hoạt động.
+- Server xác minh người dùng, trạng thái xác thực email và phiên bản phiên từ DB ở mỗi yêu cầu có cookie. JSON tối đa 64 KiB và 12 tầng, không nhận thuộc tính trùng. Tên khách tối đa 160, liên hệ 320, nền tảng 100, tên đăng nhập 254, mật khẩu 1024, tên môn 250 và ghi chú 4000 ký tự. Truy vấn nghiệp vụ dùng LINQ của EF Core.
+- Đăng ký, gửi lại xác thực và quên mật khẩu giới hạn riêng 5 yêu cầu/phút/IP cho từng endpoint. Login giới hạn 10 yêu cầu/phút/IP. Sau 5 lần sai liên tiếp cách nhau dưới 5 phút, IP bị chặn 5 phút (429 kèm Retry-After). Thành công đặt lại bộ đếm sai. Trạng thái ở bộ nhớ từng tiến trình, mất khi khởi động lại, không chia sẻ giữa các replica. Không khoá các phiên đang hoạt động.
 - Nhật ký ứng dụng chỉ nhận mẫu sự kiện kiểm soát trong nhóm LearnLedger, không ghi nội dung HTTP, cookie, tham số SQL hay chuỗi kết nối. Proxy và hệ thống giám sát bên ngoài cần cấu hình riêng để không lưu dữ liệu nhạy cảm.
 
 ## Kiểm thử và Docker
 
-`dotnet test` mặc định chạy với SQLite trong bộ nhớ, không cần tài khoản thật. Kịch bản live bên dưới mở Kestrel local trên cổng tạm và dùng PostgreSQL đã cấu hình. Chỉ chạy trên sổ trống dùng để kiểm thử. Kịch bản tạo dữ liệu có dấu LL-QA- và xoá mềm sau khi chạy, quản trị viên cần kiểm tra và dọn dữ liệu thử sau đó.
+`dotnet test` mặc định chạy với SQLite trong bộ nhớ, không cần tài khoản thật. Kịch bản live bên dưới mở Kestrel local trên cổng tạm và dùng PostgreSQL đã cấu hình. Chỉ chạy với DB kiểm thử. Kịch bản tạo người dùng riêng có email dạng ll-qa-{UUID không dấu gạch}@example.invalid và dùng hộp thư giả lập. Quản trị viên cần dọn các bản ghi thử theo đúng ID sau khi chạy.
 
 ```powershell
 $env:LEARNLEDGER_LIVE_TEST = '1'
-try { dotnet test --filter 'FullyQualifiedName~AllEndpoints' }
+try { dotnet test --filter 'FullyQualifiedName~AllEndpoints|FullyQualifiedName~UserFlows' }
 finally { Remove-Item Env:LEARNLEDGER_LIVE_TEST }
 ```
 

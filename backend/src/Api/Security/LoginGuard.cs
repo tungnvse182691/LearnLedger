@@ -31,6 +31,9 @@ public sealed class LoginGuard(TimeProvider clock) : IDisposable
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(Source(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+            foreach (var policy in new[] { "register", "resend-verification", "forgot-password" })
+                o.AddPolicy(policy, ctx => RateLimitPartition.GetFixedWindowLimiter(policy + Source(ctx),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
             o.OnRejected = async (context, _) =>
             {
                 if (!context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait)) wait = TimeSpan.FromMinutes(1);
@@ -42,10 +45,10 @@ public sealed class LoginGuard(TimeProvider clock) : IDisposable
     static IResult Blocked(HttpContext ctx, TimeSpan wait)
     {
         ctx.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-        return Results.Json(new { message = "Quá nhiều lần đăng nhập. Vui lòng thử lại sau." }, statusCode: 429);
+        return Results.Json(new { message = "Quá nhiều yêu cầu. Vui lòng thử lại sau." }, statusCode: 429);
     }
 
-    public IResult? Check(HttpContext ctx, Admin admin, string? username, string? password)
+    public async Task<IResult?> CheckAsync(HttpContext ctx, Func<Task<bool>> authenticate)
     {
         var source = Source(ctx);
         State state;
@@ -64,7 +67,7 @@ public sealed class LoginGuard(TimeProvider clock) : IDisposable
             var now = clock.GetUtcNow();
             if (now >= state.Expires) state.Failures = 0;
             if (state.Failures >= MaxFailures) return Blocked(ctx, state.Expires - now);
-            if (admin.Verify(username, password))
+            if (await authenticate())
             {
                 state.Failures = 0;
                 return null;

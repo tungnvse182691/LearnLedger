@@ -33,22 +33,14 @@ public class HttpTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public async Task ProductionSessionRequiresHttpsAndSupportsCrossSiteRequests()
     {
-        var password = Guid.NewGuid().ToString();
-        await using var factory = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>()
-            .WithWebHostBuilder(b =>
-            {
-                b.UseSetting("environment", "Production");
-                b.UseSetting("ADMIN_USERNAME", "tester");
-                b.UseSetting("ADMIN_PASSWORD", password);
-                b.UseSetting("CREDENTIAL_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
-                b.UseSetting("CORS_ORIGINS", "https://learnledger-theta.vercel.app");
-            });
-        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://api.example.test"), AllowAutoRedirect = false });
+        await using var factory = new ApiFactory(production: true);
+        using var client = factory.Start();
+        var password = factory.Password;
         var redirect = await client.GetAsync("http://api.example.test/api/auth/me");
         Assert.Equal(PermanentRedirect, redirect.StatusCode);
         Assert.Equal("https", redirect.Headers.Location!.Scheme);
         Assert.Equal(OK, (await client.GetAsync("http://api.example.test/health")).StatusCode);
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "tester", password });
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { email = factory.Email, password });
         Assert.Equal(OK, login.StatusCode);
         Assert.True(login.Headers.Contains("Strict-Transport-Security"));
         Assert.True(login.Headers.Contains("Content-Security-Policy"));
@@ -81,7 +73,7 @@ public class HttpTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         await using var factory = new ApiFactory();
         using var client = factory.Start();
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "tester", password = factory.Password });
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { email = factory.Email, password = factory.Password });
         Assert.Equal(OK, login.StatusCode);
         var customer = await client.PostAsJsonAsync("/api/customers", new { name = "Dashboard QA" });
         var customerId = (await customer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
@@ -116,14 +108,11 @@ public class HttpTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public async Task AllEndpoints()
     {
-        // Live mode is opt-in and only targets a local Kestrel server with an empty ledger.
-        await using var factory = new ApiFactory();
         bool live = Environment.GetEnvironmentVariable("LEARNLEDGER_LIVE_TEST") == "1";
-        await using var server = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>();
-        if (live) server.UseKestrel(0);
-        using var client = live ? server.CreateClient() : factory.Start();
-        var username = live ? Environment.GetEnvironmentVariable("ADMIN_USERNAME") : "tester";
-        var password = live ? Environment.GetEnvironmentVariable("ADMIN_PASSWORD") : factory.Password;
+        await using var factory = new ApiFactory(live: live);
+        using var client = factory.Start();
+        var email = factory.Email;
+        var password = factory.Password;
         var sample = Guid.NewGuid().ToString("N");
         const string customers = "/api/customers", credentials = "/api/credentials", orders = "/api/orders",
             dashboard = "/api/dashboard/summary", me = "/api/auth/me", login = "/api/auth/login";
@@ -162,8 +151,8 @@ public class HttpTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.False((await Get(me)).GetProperty("authenticated").GetBoolean());
         foreach (var url in new[] { customers, credentials, orders, dashboard, $"{credentials}/{Guid.NewGuid()}/password" })
             Assert.Equal(Unauthorized, (await client.GetAsync(url)).StatusCode);
-        Assert.Equal(Unauthorized, (await client.PostAsJsonAsync(login, new { username, password = sample })).StatusCode);
-        var signed = await client.PostAsJsonAsync(login, new { username, password });
+        Assert.Equal(Unauthorized, (await client.PostAsJsonAsync(login, new { email, password = sample })).StatusCode);
+        var signed = await client.PostAsJsonAsync(login, new { email, password });
         Assert.Equal(OK, signed.StatusCode);
         Assert.True(signed.Headers.GetValues("Set-Cookie").Single().Contains("httponly", StringComparison.OrdinalIgnoreCase));
         Assert.True((await Get(me)).GetProperty("authenticated").GetBoolean());

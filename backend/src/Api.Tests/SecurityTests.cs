@@ -8,8 +8,8 @@ namespace Api.Tests;
 public class SecurityTests
 {
     const string Login = "/api/auth/login";
-    static Task<HttpResponseMessage> SignIn(HttpClient client, string password, string username = "tester") =>
-        client.PostAsJsonAsync(Login, new { username, password });
+    static Task<HttpResponseMessage> SignIn(HttpClient client, string password, string email = "tester@example.invalid") =>
+        client.PostAsJsonAsync(Login, new { email, password });
 
     [Fact]
     public async Task AllDataRoutesRequireAuthentication()
@@ -34,7 +34,7 @@ public class SecurityTests
         await using var factory = new ApiFactory();
         using var client = factory.Start();
         var wrong = await SignIn(client, "invalid");
-        var unknown = await SignIn(client, "invalid", "other");
+        var unknown = await SignIn(client, "invalid", "other@example.invalid");
         Assert.Equal(Unauthorized, wrong.StatusCode);
         Assert.Equal(Unauthorized, unknown.StatusCode);
         Assert.Equal(await wrong.Content.ReadAsStringAsync(), await unknown.Content.ReadAsStringAsync());
@@ -50,7 +50,7 @@ public class SecurityTests
     }
 
     [Fact]
-    public async Task OnlyLoginIsRateLimited()
+    public async Task LoginLimitDoesNotThrottleData()
     {
         await using var factory = new ApiFactory();
         using var client = factory.Start();

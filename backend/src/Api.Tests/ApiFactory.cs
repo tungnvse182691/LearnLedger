@@ -1,3 +1,4 @@
+using Api.Security;
 using Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -11,9 +12,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Api.Tests;
 
-sealed class ApiFactory : WebApplicationFactory<Program>
+sealed class ApiFactory(bool production = false, bool live = false, bool missingKey = false, bool localMail = false) : WebApplicationFactory<Program>
 {
     readonly SqliteConnection connection = new("Data Source=:memory:");
+    public readonly Inbox Inbox = new();
+    public static string NewEmail() => $"ll-qa-{Guid.NewGuid():N}@example.invalid";
+    public readonly string Email = live ? NewEmail() : "tester@example.invalid";
     public readonly string Password = Guid.NewGuid().ToString();
     public readonly string Key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public readonly string Connection = $"Host=localhost;Database=qa;Username=qa;Password={Guid.NewGuid():N}";
@@ -21,17 +25,20 @@ sealed class ApiFactory : WebApplicationFactory<Program>
     public readonly TestLogs Logs = new();
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
-        builder.UseSetting("ADMIN_USERNAME", "tester");
-        builder.UseSetting("ADMIN_PASSWORD", Password);
+        builder.UseEnvironment(production ? "Production" : "Development");
+        builder.UseSetting("RESEND_API_KEY", production && !missingKey ? Guid.NewGuid().ToString("N") : "");
+        builder.UseSetting("RESEND_FROM", "LearnLedger <mail@example.invalid>");
+        builder.UseSetting("FRONTEND_URL", production ? "https://learnledger-theta.vercel.app" : "http://localhost:5173");
         builder.UseSetting("CREDENTIAL_KEY", Key);
-        builder.UseSetting("DATABASE_URL", Connection);
+        if (!live) builder.UseSetting("DATABASE_URL", Connection);
         builder.ConfigureLogging(log => log.AddProvider(Logs));
-        builder.UseSetting("CORS_ORIGINS", "https://learnledger-theta.vercel.app,http://localhost:5173");
+        builder.UseSetting("CORS_ORIGINS", production ? "https://learnledger-theta.vercel.app" : "https://learnledger-theta.vercel.app,http://localhost:5173");
         builder.ConfigureServices(services =>
         {
-            services.RemoveAll<IDbContextOptionsConfiguration<LedgerDb>>();
             services.AddSingleton<TimeProvider>(Clock);
+            if (!localMail) services.AddSingleton<IMailSender>(Inbox);
+            if (live) return;
+            services.RemoveAll<IDbContextOptionsConfiguration<LedgerDb>>();
             connection.Open();
             services.AddDbContext<LedgerDb>(o => o.UseSqlite(connection));
         });
@@ -39,9 +46,15 @@ sealed class ApiFactory : WebApplicationFactory<Program>
 
     public HttpClient Start()
     {
-        var client = CreateClient(new() { AllowAutoRedirect = false });
+        if (live) UseKestrel(0);
+        var client = production ? CreateClient(new() { BaseAddress = new Uri("https://api.example.test"), AllowAutoRedirect = false }) : CreateClient();
         using var scope = Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<LedgerDb>().Database.EnsureCreated();
+        var db = scope.ServiceProvider.GetRequiredService<LedgerDb>();
+        if (!live) db.Database.EnsureCreated();
+        var user = new User { Email = Email, DisplayName = "QA", EmailVerified = true };
+        user.PasswordHash = scope.ServiceProvider.GetRequiredService<Passwords>().Hash(user, Password);
+        db.Users.Add(user);
+        db.SaveChanges();
         return client;
     }
 
@@ -67,4 +80,11 @@ sealed class TestLogs : ILoggerProvider, ILogger
     public void Dispose() { }
     public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error, Func<TState, Exception?, string> format)
         => Messages.Enqueue(format(state, error) + error);
+}
+
+sealed class Inbox : IMailSender
+{
+    public readonly System.Collections.Concurrent.ConcurrentQueue<AccountMail> Messages = new();
+    public void Send(AccountMail mail) => Messages.Enqueue(mail);
+    public string Token(string email) => Messages.Last(m => m.To == email).Link.Split("#token=")[1];
 }
