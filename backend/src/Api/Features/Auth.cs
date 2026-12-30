@@ -77,6 +77,7 @@ public static class Auth
 
     static async Task<IResult> SignIn(Login login, LedgerDb db, Passwords passwords, LoginGuard guard, HttpContext ctx)
     {
+        if (guard.CheckLock(ctx) is { } locked) return locked;
         var email = Normalize(login.Email);
         if (email == null || !InputLimits.Password(login.Password) || string.IsNullOrEmpty(login.Password))
             return InputLimits.Invalid();

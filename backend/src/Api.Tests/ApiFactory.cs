@@ -67,8 +67,9 @@ sealed class ApiFactory(bool production = false, bool live = false, bool missing
 
 sealed class TestClock : TimeProvider
 {
+    readonly DateTimeOffset start = DateTimeOffset.UtcNow;
     public TimeSpan Offset { get; set; }
-    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Offset;
+    public override DateTimeOffset GetUtcNow() => start + Offset;
 }
 
 sealed class TestLogs : ILoggerProvider, ILogger

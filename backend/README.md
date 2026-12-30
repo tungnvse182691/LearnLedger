@@ -80,6 +80,22 @@ Các API dữ liệu và logout yêu cầu cookie phiên. Gửi JSON camelCase, 
 - Server lấy ownerId từ phiên đã xác minh. Không gửi ownerId từ FE. EF Core lọc theo chủ và deletedAt, khóa ngoại ghép ngăn liên kết khác chủ. ID thuộc người khác trả 404, kể cả khi xem mật khẩu hoặc gắn tài khoản vào đơn. Dashboard và các danh sách chỉ chứa dữ liệu của người đang đăng nhập. RLS giới hạn role truy cập schema, phân quyền người dùng nằm ở API.
 - Chỉ trong Development khi thiếu khóa, hệ thống ghi link vào log local để thử. Bảo vệ log này như mật khẩu, không chuyển tiếp ra ngoài. Khi có khóa, email qua Resend chạy trong hàng đợi bộ nhớ tối đa 256 thư. 202 xác nhận đã tiếp nhận yêu cầu, không bảo đảm đã giao thư. Nếu tiến trình dừng, hàng đợi đầy hoặc gửi lỗi, người dùng có thể yêu cầu liên kết mới. Lỗi gửi được ghi chung, không ghi địa chỉ hoặc token.
 
+### Đếm ngược khi đăng nhập bị khóa
+
+Với `POST /api/auth/login`, bốn lần sai đầu trả 401 chung. Lần sai liên tiếp thứ năm từ cùng IP trả **429** với header `Retry-After: 10` và JSON sau.
+
+```json
+{
+  "retryAfterSeconds": 10,
+  "message": "Nhập sai nhiều lần, thử lại sau 10 giây."
+}
+```
+
+- Trong 10 giây khóa, cả mật khẩu đúng cũng trả 429. Header, trường số nguyên `retryAfterSeconds` và thông báo cùng dùng số giây còn lại làm tròn lên. Sau 3,2 giây, cả ba giá trị đều là 7 giây. Thử lại không kéo dài khóa và không tính vào hạn mức đăng nhập theo phút.
+- FE nên dùng `retryAfterSeconds` để tính thời điểm mở lại nút đăng nhập, cập nhật đếm ngược tại máy và không gọi API mỗi giây. Nếu nhận 429 mới, dùng giá trị mới từ server. Không phân tích chuỗi thông báo.
+- Đúng mốc 10 giây, khóa tự hết và bộ đếm sai bắt đầu lại. Đăng nhập thành công cũng xóa bộ đếm. Hai lần sai cách nhau từ 5 phút trở lên thuộc hai chuỗi khác nhau.
+- Hạn mức độc lập 10 yêu cầu/phút/IP vẫn áp dụng cho đăng nhập ngoài thời gian khóa. Nếu vượt hạn mức, 429 trả thông báo chung và thời gian chờ thực tế trong `retryAfterSeconds` và `Retry-After`, có thể dài hơn 10 giây. Các API dữ liệu không dùng hạn mức này.
+
 ### Dữ liệu nghiệp vụ
 
 POST tạo trả 201, PUT trả 200, DELETE trả 204. Bản đã xoá trả 404. Không có mật khẩu hay bản mã trong danh sách, chi tiết khách và phản hồi ghi tài khoản. PUT tài khoản bỏ trống mật khẩu sẽ giữ mật khẩu cũ. Mật khẩu khách dùng AES-256-GCM với nonce ngẫu nhiên 12 byte, tag 16 byte và ID tài khoản làm dữ liệu xác thực bổ sung.
@@ -90,7 +106,7 @@ POST tạo trả 201, PUT trả 200, DELETE trả 204. Bản đã xoá trả 404
 
 - Production chuyển hướng HTTP sang HTTPS (308) và đặt HSTS một năm trên HTTPS. Riêng `/health` cho phép kiểm tra nội bộ qua HTTP. Sau reverse proxy, kiểm tra `X-Forwarded-Proto` và `X-Forwarded-For` từ đúng proxy tin cậy trước khi mở dịch vụ để tránh vòng lặp chuyển hướng hoặc dùng chung IP. Ứng dụng chỉ đọc một bước chuyển tiếp. Development cho phép HTTP local với SameSite=Lax.
 - Server xác minh người dùng, trạng thái xác thực email và phiên bản phiên từ DB ở mỗi yêu cầu có cookie. JSON tối đa 64 KiB và 12 tầng, không nhận thuộc tính trùng. Tên khách tối đa 160, liên hệ 320, nền tảng 100, tên đăng nhập 254, mật khẩu 1024, tên môn 250 và ghi chú 4000 ký tự. Truy vấn nghiệp vụ dùng LINQ của EF Core.
-- Đăng ký, gửi lại xác thực và quên mật khẩu giới hạn riêng 5 yêu cầu/phút/IP cho từng endpoint. Login giới hạn 10 yêu cầu/phút/IP. Sau 5 lần sai liên tiếp cách nhau dưới 5 phút, IP bị chặn 5 phút (429 kèm Retry-After). Thành công đặt lại bộ đếm sai. Trạng thái ở bộ nhớ từng tiến trình, mất khi khởi động lại, không chia sẻ giữa các replica. Không khoá các phiên đang hoạt động.
+- Đăng ký, gửi lại xác thực và quên mật khẩu giới hạn riêng 5 yêu cầu/phút/IP cho từng endpoint. Login áp dụng quy tắc đếm ngược ở trên. Trạng thái ở bộ nhớ từng tiến trình, mất khi khởi động lại, không chia sẻ giữa các replica. Không khoá các phiên đang hoạt động.
 - Nhật ký ứng dụng chỉ nhận mẫu sự kiện kiểm soát trong nhóm LearnLedger, không ghi nội dung HTTP, cookie, tham số SQL hay chuỗi kết nối. Proxy và hệ thống giám sát bên ngoài cần cấu hình riêng để không lưu dữ liệu nhạy cảm.
 
 ## Kiểm thử và Docker

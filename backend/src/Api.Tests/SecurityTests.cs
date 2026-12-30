@@ -29,7 +29,7 @@ public class SecurityTests
     }
 
     [Fact]
-    public async Task GenericFailureThenTemporaryBlockAndAutomaticUnlock()
+    public async Task FiveFailuresLockForTenSecondsWithoutExtendingOnRetries()
     {
         await using var factory = new ApiFactory();
         using var client = factory.Start();
@@ -40,12 +40,34 @@ public class SecurityTests
         Assert.Equal(await wrong.Content.ReadAsStringAsync(), await unknown.Content.ReadAsStringAsync());
         for (int i = 0; i < 2; i++)
             Assert.Equal(Unauthorized, (await SignIn(client, "invalid")).StatusCode);
-        var blocked = await SignIn(client, "invalid");
-        Assert.Equal(TooManyRequests, blocked.StatusCode);
-        Assert.InRange(blocked.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 299, 300);
-        factory.Clock.Offset = TimeSpan.FromMinutes(4);
-        Assert.Equal(TooManyRequests, (await SignIn(client, factory.Password)).StatusCode);
-        factory.Clock.Offset = TimeSpan.FromMinutes(6);
+        static async Task CheckCountdown(HttpResponseMessage response, int seconds)
+        {
+            Assert.Equal(TooManyRequests, response.StatusCode);
+            Assert.Equal(TimeSpan.FromSeconds(seconds), response.Headers.RetryAfter!.Delta);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(seconds, body.GetProperty("retryAfterSeconds").GetInt32());
+            Assert.Equal($"Nhập sai nhiều lần, thử lại sau {seconds} giây.", body.GetProperty("message").GetString());
+        }
+        await CheckCountdown(await SignIn(client, "invalid"), 10);
+        for (int i = 0; i < 10; i++)
+        {
+            factory.Clock.Offset = TimeSpan.FromSeconds(i + 0.25);
+            await CheckCountdown(await SignIn(client, factory.Password), 10 - i);
+        }
+        factory.Clock.Offset = TimeSpan.FromSeconds(10);
+        Assert.Equal(OK, (await SignIn(client, factory.Password)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SuccessfulLoginClearsFailures()
+    {
+        await using var factory = new ApiFactory();
+        using var client = factory.Start();
+        for (int i = 0; i < 4; i++)
+            Assert.Equal(Unauthorized, (await SignIn(client, "invalid")).StatusCode);
+        Assert.Equal(OK, (await SignIn(client, factory.Password)).StatusCode);
+        for (int i = 0; i < 4; i++)
+            Assert.Equal(Unauthorized, (await SignIn(client, "invalid")).StatusCode);
         Assert.Equal(OK, (await SignIn(client, factory.Password)).StatusCode);
     }
 
