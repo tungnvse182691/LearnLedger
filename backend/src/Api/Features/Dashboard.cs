@@ -20,18 +20,14 @@ public static class Dashboard
             var first = start.AddMonths(-5);
             var next = start.AddMonths(1);
             var active = db.Orders.AsNoTracking().Where(o => o.Status != "huy");
-            var totals = await active.GroupBy(o => 1).Select(g => new
-            {
-                AllProfit = g.Sum(o => o.Price - o.ToolCost - o.OtherCost),
-                Due = g.Sum(o => o.Price - o.PaidAmount),
-                Working = g.Count(o => o.Status == "dang-lam")
-            }).FirstOrDefaultAsync();
-            var groups = await active.Where(o => o.ReceivedDate >= first && o.ReceivedDate < next)
-                .GroupBy(o => new { o.ReceivedDate.Year, o.ReceivedDate.Month })
+            // Return at most seven groups. Bucket 0 contributes only to all-time totals.
+            var groups = await active
+                .GroupBy(o => o.ReceivedDate >= first && o.ReceivedDate < next
+                    ? o.ReceivedDate.Year * 100 + o.ReceivedDate.Month : 0)
                 .Select(g => new
                 {
-                    g.Key.Year,
-                    g.Key.Month,
+                    MonthKey = g.Key,
+                    Working = g.Count(o => o.Status == "dang-lam"),
                     Revenue = g.Sum(o => o.Price),
                     Tool = g.Sum(o => o.ToolCost),
                     Profit = g.Sum(o => o.Price - o.ToolCost - o.OtherCost),
@@ -42,7 +38,7 @@ public static class Dashboard
             var months = Enumerable.Range(0, 6).Select(i =>
             {
                 var date = first.AddMonths(i);
-                var row = groups.SingleOrDefault(r => r.Year == date.Year && r.Month == date.Month);
+                var row = groups.SingleOrDefault(r => r.MonthKey == date.Year * 100 + date.Month);
                 return new MonthlyTotal(date.ToString("yyyy-MM", CultureInfo.InvariantCulture), row?.Revenue ?? 0,
                     row?.Tool ?? 0, row?.Profit ?? 0, row?.Paid ?? 0, row?.Due ?? 0, row?.Done ?? 0);
             }).ToArray();
@@ -54,9 +50,9 @@ public static class Dashboard
                 months,
                 current = months[^1],
                 previous = months[^2],
-                allProfit = totals?.AllProfit ?? 0,
-                due = totals?.Due ?? 0,
-                working = totals?.Working ?? 0,
+                allProfit = groups.Sum(g => g.Profit),
+                due = groups.Sum(g => g.Due),
+                working = groups.Sum(g => g.Working),
                 urgent
             };
         });

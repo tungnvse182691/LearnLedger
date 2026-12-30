@@ -12,7 +12,8 @@ public sealed class Admin
     public Admin(string name, string password)
     {
         Name = name;
-        if (password.Length < 12) throw new InvalidOperationException("ADMIN_PASSWORD phải dài ít nhất 12 ký tự.");
+        if (!InputLimits.Username(name) || !InputLimits.Password(password) || password.Length < 12)
+            throw new InvalidOperationException("Kiểm tra ADMIN_USERNAME và ADMIN_PASSWORD (12–1024 ký tự).");
         hash = hasher.HashPassword(this, password);
     }
 

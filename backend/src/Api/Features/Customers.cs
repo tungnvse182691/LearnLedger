@@ -1,4 +1,5 @@
 using Api.Data;
+using Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Features;
@@ -44,10 +45,11 @@ public static class Customers
 
     static async Task<IResult> Save(Guid? id, Input input, LedgerDb db)
     {
+        if (!InputLimits.Text(input.Name, 160, required: true) || !InputLimits.Text(input.Contact, 320) ||
+            !InputLimits.Note(input.Note)) return InputLimits.Invalid();
         var customer = id == null ? new Customer() : await db.Customers.FirstOrDefaultAsync(c => c.Id == id);
         if (customer == null) return Results.NotFound();
-        if (string.IsNullOrWhiteSpace(input.Name)) return Results.BadRequest(new { message = "Vui lòng nhập tên khách hàng." });
-        customer.Name = input.Name.Trim();
+        customer.Name = input.Name!.Trim();
         customer.Contact = input.Contact ?? "";
         customer.Note = input.Note ?? "";
         customer.UpdatedAt = DateTimeOffset.UtcNow;

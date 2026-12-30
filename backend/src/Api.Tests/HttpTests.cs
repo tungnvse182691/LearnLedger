@@ -6,8 +6,30 @@ using static System.Net.HttpStatusCode;
 
 namespace Api.Tests;
 
-public class HttpTests
+public class HttpTests(Xunit.Abstractions.ITestOutputHelper output)
 {
+    async Task Measure(HttpClient client, params string[] urls)
+    {
+        const int samples = 30;
+        var times = urls.ToDictionary(url => url, _ => new List<double>());
+        for (int round = -3; round < samples; round++)
+        {
+            foreach (var url in urls)
+            {
+                var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                using var response = await client.GetAsync(url);
+                var ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                Assert.Equal(OK, response.StatusCode);
+                if (round >= 0) times[url].Add(ms);
+            }
+        }
+        foreach (var (url, values) in times)
+        {
+            values.Sort();
+            output.WriteLine($"TIMING {url} n={samples} median={(values[14] + values[15]) / 2:F1} p95={values[28]:F1} ms");
+        }
+    }
+
     [Fact]
     public async Task ProductionSessionRequiresHttpsAndSupportsCrossSiteRequests()
     {
@@ -21,9 +43,18 @@ public class HttpTests
                 b.UseSetting("CREDENTIAL_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
                 b.UseSetting("CORS_ORIGINS", "https://learnledger-theta.vercel.app");
             });
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://api.example.test"), AllowAutoRedirect = false });
+        var redirect = await client.GetAsync("http://api.example.test/api/auth/me");
+        Assert.Equal(PermanentRedirect, redirect.StatusCode);
+        Assert.Equal("https", redirect.Headers.Location!.Scheme);
+        Assert.Equal(OK, (await client.GetAsync("http://api.example.test/health")).StatusCode);
         var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "tester", password });
         Assert.Equal(OK, login.StatusCode);
+        Assert.True(login.Headers.Contains("Strict-Transport-Security"));
+        Assert.True(login.Headers.Contains("Content-Security-Policy"));
+        Assert.Equal("nosniff", login.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", login.Headers.GetValues("X-Frame-Options").Single());
+        Assert.True(login.Headers.CacheControl!.NoStore);
         var cookie = login.Headers.GetValues("Set-Cookie").Single();
         Assert.Equal("__Host-LearnLedger", cookie.Split('=')[0]);
         Assert.True(cookie.Contains("; secure", StringComparison.OrdinalIgnoreCase));
@@ -43,6 +74,43 @@ public class HttpTests
         client.DefaultRequestHeaders.Add("Origin", "https://learnledger-theta.vercel.app");
         var response = await client.GetAsync("/api/auth/me");
         Assert.Equal("https://learnledger-theta.vercel.app", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+    }
+
+    [Fact]
+    public async Task DashboardIncludesOlderOrdersOnlyInAllTimeTotals()
+    {
+        await using var factory = new ApiFactory();
+        using var client = factory.Start();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "tester", password = factory.Password });
+        Assert.Equal(OK, login.StatusCode);
+        var customer = await client.PostAsJsonAsync("/api/customers", new { name = "Dashboard QA" });
+        var customerId = (await customer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var today = Api.Features.Dashboard.Today(factory.Clock);
+        foreach (int offset in new[] { -12, -6, -5, 0 })
+        {
+            var order = new
+            {
+                customerId,
+                courseName = "QA",
+                receivedDate = today.AddMonths(offset),
+                deadline = today,
+                status = "dang-lam",
+                paymentStatus = "da-coc",
+                paidAmount = 200,
+                price = 500,
+                otherCost = 50
+            };
+            Assert.Equal(Created, (await client.PostAsJsonAsync("/api/orders", order)).StatusCode);
+        }
+        var summary = await client.GetFromJsonAsync<JsonElement>("/api/dashboard/summary");
+        Assert.Equal(1800, summary.GetProperty("allProfit").GetInt64());
+        Assert.Equal(1200, summary.GetProperty("due").GetInt64());
+        Assert.Equal(4, summary.GetProperty("working").GetInt32());
+        var months = summary.GetProperty("months").EnumerateArray().ToArray();
+        Assert.Equal(6, months.Length);
+        Assert.Equal(900, months.Sum(m => m.GetProperty("profit").GetInt64()));
+        Assert.Equal(300, months[0].GetProperty("due").GetInt64());
+        Assert.Equal(300, months[^1].GetProperty("due").GetInt64());
     }
 
     [Fact]
@@ -142,6 +210,8 @@ public class HttpTests
         var path = $"{orders}/{id}";
         Assert.Equal(1, (await Get(detail)).GetProperty("orders").GetArrayLength());
         await CheckTotals(0);
+        if (live && Environment.GetEnvironmentVariable("LEARNLEDGER_TIMING") == "1")
+            await Measure(client, dashboard, customers, credentials, orders);
         var deposit = order with { paymentStatus = "da-coc", paidAmount = 200000 };
         foreach (var invalid in new[] { 0, -1, 500000, 500001 })
         {

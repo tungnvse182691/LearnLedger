@@ -1,11 +1,13 @@
 using Api.Data;
+using Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Features;
 
 public static class Orders
 {
-    public record Input(Guid CustomerId, Guid? CredentialId, string? CourseName, long Price, long ToolCost,
+    public record Input(Guid CustomerId, Guid? CredentialId, string? CourseName,
+        [property: System.Text.Json.Serialization.JsonRequired] long Price, long ToolCost,
         long OtherCost, string? Status, string? PaymentStatus, long? PaidAmount, DateOnly ReceivedDate,
         DateOnly Deadline, DateOnly? CompletedDate, string? Note);
 
@@ -41,16 +43,19 @@ public static class Orders
 
     static async Task<IResult> Save(Guid? id, Input input, LedgerDb db, TimeProvider clock)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var o = id == null ? new Order() : await db.Orders.FirstOrDefaultAsync(o => o.Id == id);
-        if (o == null) return Results.NotFound();
+        if (input.CustomerId == Guid.Empty || input.CredentialId == Guid.Empty ||
+            !InputLimits.Text(input.CourseName, 250, required: true) || !InputLimits.Note(input.Note))
+            return InputLimits.Invalid();
         var error = ValidatePayment(input.Price, input.ToolCost, input.OtherCost, input.PaymentStatus, input.PaidAmount, out var paid);
         if (error != null) return Results.BadRequest(new { message = error });
-        if (string.IsNullOrWhiteSpace(input.CourseName) || input.Status is not ("chua-lam" or "dang-lam" or "xong" or "huy"))
+        if (input.Status is not ("chua-lam" or "dang-lam" or "xong" or "huy"))
             return Results.BadRequest(new { message = "Tên môn hoặc trạng thái đơn không hợp lệ." });
         var completed = input.Status == "xong" ? input.CompletedDate ?? Dashboard.Today(clock) : (DateOnly?)null;
         if (input.ReceivedDate == default || input.Deadline < input.ReceivedDate || completed < input.ReceivedDate)
             return Results.BadRequest(new { message = "Hạn chót và ngày xong phải từ ngày nhận trở đi." });
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var o = id == null ? new Order() : await db.Orders.FirstOrDefaultAsync(o => o.Id == id);
+        if (o == null) return Results.NotFound();
         if (!await db.Customers.AnyAsync(c => c.Id == input.CustomerId)) return Results.NotFound();
         if (input.CredentialId is Guid linked)
         {
@@ -60,7 +65,7 @@ public static class Orders
         }
         o.CustomerId = input.CustomerId;
         o.CredentialId = input.CredentialId;
-        o.CourseName = input.CourseName.Trim();
+        o.CourseName = input.CourseName!.Trim();
         o.Price = input.Price;
         o.ToolCost = input.ToolCost;
         o.OtherCost = input.OtherCost;

@@ -2,12 +2,21 @@ using Api.Data;
 using Api.Features;
 using Api.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+Transport.Configure(builder);
+// Only emit controlled event templates. Framework diagnostics can include URLs,
+// request headers, model binding values, database host names or exception text.
+builder.Services.PostConfigure<LoggerFilterOptions>(options =>
+{
+    options.Rules.Clear();
+    options.MinLevel = LogLevel.None;
+    options.Rules.Add(new LoggerFilterRule(null, "LearnLedger.", LogLevel.Information, null));
+});
 string Required(string name) => !string.IsNullOrWhiteSpace(builder.Configuration[name])
     ? builder.Configuration[name]! : throw new InvalidOperationException($"Thiếu {name}.");
 
@@ -25,7 +34,8 @@ foreach (var origin in origins)
 }
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowCredentials()
     .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type")));
-builder.Services.AddSingleton(new Admin(Required("ADMIN_USERNAME"), Required("ADMIN_PASSWORD")));
+var admin = new Admin(Required("ADMIN_USERNAME"), Required("ADMIN_PASSWORD"));
+builder.Services.AddSingleton(admin);
 builder.Services.AddSingleton(new CredentialCipher(Required("CREDENTIAL_KEY")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -41,16 +51,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
 });
-builder.Services.AddAuthorization();
-builder.Services.AddRateLimiter(o =>
+builder.Services.AddAuthorization(o =>
 {
-    o.RejectionStatusCode = 429;
-    o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser()
+        .RequireUserName(admin.Name).Build();
+    o.FallbackPolicy = o.DefaultPolicy;
 });
+LoginGuard.Configure(builder.Services);
 builder.Services.AddDbContext<LedgerDb>(o =>
 {
     var db = new NpgsqlConnectionStringBuilder(Required("DATABASE_URL"));
+    db.IncludeErrorDetail = false;
+    db.LogParameters = false;
     if (db.Host?.EndsWith(".supabase.com", StringComparison.OrdinalIgnoreCase) == true ||
         db.Host?.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase) == true)
     {
@@ -61,23 +73,39 @@ builder.Services.AddDbContext<LedgerDb>(o =>
 });
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
+    o.SerializerOptions.MaxDepth = 12;
+    o.SerializerOptions.AllowDuplicateProperties = false;
     o.SerializerOptions.Converters.Add(new OptionalValue<Guid>());
     o.SerializerOptions.Converters.Add(new OptionalValue<DateOnly>());
 });
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 var app = builder.Build();
+var audit = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LearnLedger.Security");
+app.UseTransport();
 app.UseCors();
 app.Use(async (ctx, next) =>
 {
-    ctx.Response.Headers.CacheControl = "no-store";
     var origin = ctx.Request.Headers.Origin;
-    if (origin.Count > 0 && !origins.Contains(origin.ToString()) &&
-        origin.ToString() != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
+    if (origin.Count > 0 && !origins.Contains(origin.ToString()))
     {
         ctx.Response.StatusCode = 403;
         return;
     }
-    try { await next(); }
+    if (ctx.Request.ContentLength > InputLimits.MaxBody)
+    {
+        ctx.Response.StatusCode = 413;
+        return;
+    }
+    try
+    {
+        await next();
+        if (ctx.Response.StatusCode is 401 or 429 && ctx.Request.Path == "/api/auth/login")
+            audit.LogWarning("Đăng nhập bị từ chối ({Status})", ctx.Response.StatusCode);
+    }
+    catch (BadHttpRequestException ex) when (ex.StatusCode == 413)
+    {
+        ctx.Response.StatusCode = 413;
+    }
     catch (BadHttpRequestException)
     {
         await Results.BadRequest(new { message = "Dữ liệu không hợp lệ. Kiểm tra số tiền, mã và ngày tháng." }).ExecuteAsync(ctx);
@@ -89,14 +117,14 @@ app.Use(async (ctx, next) =>
     }
     catch (Exception ex) when (!ctx.Response.HasStarted && !ctx.RequestAborted.IsCancellationRequested)
     {
-        app.Logger.LogError("Lỗi xử lý {TraceId} ({ErrorType})", ctx.TraceIdentifier, ex.GetType().Name);
+        audit.LogError("Lỗi xử lý {TraceId} ({ErrorType})", ctx.TraceIdentifier, ex.GetType().Name);
         await Results.Json(new { message = "Không thể xử lý yêu cầu." }, statusCode: 500).ExecuteAsync(ctx);
     }
 });
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuth();
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapCustomers();

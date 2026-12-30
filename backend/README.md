@@ -15,6 +15,7 @@ Cần .NET SDK 10. Chạy lệnh từ thư mục `backend`. Trên máy đã cài
 | `CORS_ORIGINS` | Các origin cách nhau bằng dấu phẩy. Production chỉ dùng https://learnledger-theta.vercel.app. Development có thể thêm http://localhost:5173. |
 | `ASPNETCORE_ENVIRONMENT` | Development khi chạy HTTP local, Production trên Render. |
 | `PORT` | Render tự cấp. Nếu không có, dùng cấu hình URL của ASP.NET Core. |
+| `TRUSTED_PROXIES` | Tuỳ chọn. Danh sách IP proxy trực tiếp, cách nhau bằng dấu phẩy. Chỉ thêm địa chỉ đã xác minh khi chạy sau proxy kết thúc TLS. |
 
 File `.env` local không được gửi vào Git hoặc Docker. Ứng dụng đọc cấu hình từ môi trường. Nạp file dạng mỗi dòng một cặp tên và giá trị bằng PowerShell như sau.
 
@@ -68,6 +69,13 @@ Có 18 endpoint nghiệp vụ và một endpoint health. POST tạo trả 201, P
 
 Đơn chấp nhận credentialId, completedDate rỗng hoặc null. Số tiền từ 0 đến 999.999.999.999 đồng theo giới hạn 12 chữ số của giao diện. `chua-thu` và `da-thu-du` tự tính số thu nếu thiếu, từ chối giá trị mâu thuẫn. `da-coc` yêu cầu lớn hơn 0 và nhỏ hơn giá. Trạng thái `xong` độc lập với thanh toán. Lỗi dữ liệu trả 400 kèm message tiếng Việt. Thống kê theo ngày nhận, tháng hiện tại tính theo UTC+7. Bỏ đơn huỷ và bản đã xoá. Danh sách sắp tới hạn gồm cả đơn quá hạn chưa xong như FE.
 
+## Bảo mật và vận hành
+
+- Production chuyển hướng HTTP sang HTTPS (308) và đặt HSTS một năm trên HTTPS. Riêng `/health` cho phép kiểm tra nội bộ qua HTTP. Sau reverse proxy, kiểm tra `X-Forwarded-Proto` và `X-Forwarded-For` từ đúng proxy tin cậy trước khi mở dịch vụ để tránh vòng lặp chuyển hướng hoặc dùng chung IP. Ứng dụng chỉ đọc một bước chuyển tiếp. Development cho phép HTTP local với SameSite=Lax.
+- Chỉ login, trạng thái phiên và health cho phép truy cập ẩn danh. Các API khác kiểm tra danh tính quản trị từ cookie ở server. JSON tối đa 64 KiB và 12 tầng, không nhận thuộc tính trùng. Tên khách tối đa 160, liên hệ 320, nền tảng 100, tên đăng nhập 254, mật khẩu 1024, tên môn 250 và ghi chú 4000 ký tự. Truy vấn nghiệp vụ dùng LINQ của EF Core.
+- Chỉ login giới hạn 10 yêu cầu/phút/IP. Sau 5 lần sai liên tiếp cách nhau dưới 5 phút, IP bị chặn 5 phút (429 kèm Retry-After). Thành công đặt lại bộ đếm sai. Trạng thái ở bộ nhớ từng tiến trình, mất khi khởi động lại, không chia sẻ giữa các replica. Không khoá các phiên đang hoạt động.
+- Nhật ký ứng dụng chỉ nhận mẫu sự kiện kiểm soát trong nhóm LearnLedger, không ghi nội dung HTTP, cookie, tham số SQL hay chuỗi kết nối. Proxy và hệ thống giám sát bên ngoài cần cấu hình riêng để không lưu dữ liệu nhạy cảm.
+
 ## Kiểm thử và Docker
 
 `dotnet test` mặc định chạy với SQLite trong bộ nhớ, không cần tài khoản thật. Kịch bản live bên dưới mở Kestrel local trên cổng tạm và dùng PostgreSQL đã cấu hình. Chỉ chạy trên sổ trống dùng để kiểm thử. Kịch bản tạo dữ liệu có dấu LL-QA- và xoá mềm sau khi chạy, quản trị viên cần kiểm tra và dọn dữ liệu thử sau đó.
@@ -77,5 +85,7 @@ $env:LEARNLEDGER_LIVE_TEST = '1'
 try { dotnet test --filter 'FullyQualifiedName~AllEndpoints' }
 finally { Remove-Item Env:LEARNLEDGER_LIVE_TEST }
 ```
+
+Để đo HTTP với dữ liệu thử trên, đặt thêm `LEARNLEDGER_TIMING=1`, chạy test live với `-c Release --logger "console;verbosity=detailed"`. Mỗi API chạy 3 lượt làm nóng và 30 lượt đo tuần tự, tính tới khi đọc hết nội dung HTTP. Xem các dòng TIMING cho trung vị và p95.
 
 Docker dùng build context là thư mục `backend`. Chạy `docker build -t learnledger-api .` khi Docker đang hoạt động. Khi triển khai Render sau này đặt health check là `/health`, cung cấp các biến ở trên và chỉ dùng origin production. Chưa nối frontend, chưa triển khai Render.

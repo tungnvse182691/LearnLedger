@@ -40,16 +40,18 @@ public static class Credentials
 
     static async Task<IResult> Save(Guid? id, Input input, LedgerDb db, CredentialCipher cipher)
     {
+        if (input.CustomerId == Guid.Empty || !InputLimits.Username(input.Username) ||
+            !InputLimits.Text(input.Platform, 100) || !InputLimits.Note(input.Note) ||
+            !InputLimits.Password(input.Password) || (id == null && string.IsNullOrEmpty(input.Password)))
+            return InputLimits.Invalid();
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var c = id == null ? new Credential() : await db.Credentials.FirstOrDefaultAsync(c => c.Id == id);
         if (c == null) return Results.NotFound();
         if (!await db.Customers.AnyAsync(x => x.Id == input.CustomerId)) return Results.NotFound();
-        if (string.IsNullOrWhiteSpace(input.Username) || (id == null && string.IsNullOrEmpty(input.Password)))
-            return Results.BadRequest(new { message = "Vui lòng nhập tên đăng nhập và mật khẩu." });
         if (id != null && c.CustomerId != input.CustomerId) await Unlink(c.Id, db);
         c.CustomerId = input.CustomerId;
         c.Platform = string.IsNullOrWhiteSpace(input.Platform) ? "Coursera" : input.Platform.Trim();
-        c.Username = input.Username.Trim();
+        c.Username = input.Username!.Trim();
         c.Note = input.Note ?? "";
         c.UpdatedAt = DateTimeOffset.UtcNow;
         if (!string.IsNullOrEmpty(input.Password)) c.PasswordCiphertext = cipher.Encrypt(c.Id, input.Password);
