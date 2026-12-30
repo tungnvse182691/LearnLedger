@@ -15,8 +15,8 @@ public class MultiUserTests
     static bool Live => Environment.GetEnvironmentVariable("LEARNLEDGER_LIVE_TEST") == "1";
     static Task<HttpResponseMessage> Register(HttpClient c, string email, string password) =>
         c.PostAsJsonAsync(Auth + "register", new { email, password, displayName = "Người thử" });
-    static Task<HttpResponseMessage> Verify(HttpClient c, string token) =>
-        c.PostAsJsonAsync(Auth + "verify-email", new { token });
+    static Task<HttpResponseMessage> Verify(HttpClient c, string email, string otp) =>
+        c.PostAsJsonAsync(Auth + "verify-email", new { email, otp });
     static Task<HttpResponseMessage> Login(HttpClient c, string email, string password) =>
         c.PostAsJsonAsync(Auth + "login", new { email, password });
 
@@ -35,30 +35,39 @@ public class MultiUserTests
         var count = f.Inbox.Messages.Count;
         Assert.Equal(1, count);
         Assert.Equal(Unauthorized, (await Login(c, email, password)).StatusCode);
-        var old = f.Inbox.Token(email);
+        var old = f.Inbox.Code(email);
+        Assert.True(old.Length == 6 && old.All(char.IsAsciiDigit));
+        f.Clock.Offset = TimeSpan.FromSeconds(59);
         Assert.Equal(Accepted, (await c.PostAsJsonAsync(Auth + "resend-verification", new { email })).StatusCode);
-        Assert.Equal(BadRequest, (await Verify(c, old)).StatusCode);
-        var expired = f.Inbox.Token(email);
-        f.Clock.Offset = TimeSpan.FromHours(25);
-        Assert.Equal(BadRequest, (await Verify(c, expired)).StatusCode);
+        Assert.True(f.Inbox.Code(email) == old);
+        f.Clock.Offset = TimeSpan.FromSeconds(60);
         Assert.Equal(Accepted, (await c.PostAsJsonAsync(Auth + "resend-verification", new { email })).StatusCode);
-        var token = f.Inbox.Token(email);
-        Assert.Equal(NoContent, (await Verify(c, token)).StatusCode);
-        Assert.Equal(BadRequest, (await Verify(c, token)).StatusCode);
+        Assert.Equal(BadRequest, (await Verify(c, email, old)).StatusCode);
+        var expired = f.Inbox.Code(email);
+        f.Clock.Offset += TimeSpan.FromMinutes(10);
+        Assert.Equal(BadRequest, (await Verify(c, email, expired)).StatusCode);
+        Assert.Equal(Accepted, (await c.PostAsJsonAsync(Auth + "resend-verification", new { email })).StatusCode);
+        var verificationCode = f.Inbox.Code(email);
+        Assert.Equal(NoContent, (await Verify(c, email, verificationCode)).StatusCode);
+        Assert.Equal(BadRequest, (await Verify(c, email, verificationCode)).StatusCode);
         Assert.Equal(OK, (await Login(c, email, password)).StatusCode);
         var me = await c.GetFromJsonAsync<JsonElement>(Auth + "me");
         Assert.Equal(email, me.GetProperty("user").GetProperty("email").GetString());
         var newPassword = Guid.NewGuid().ToString();
-        Task<HttpResponseMessage> Reset(string token) => c.PostAsJsonAsync(Auth + "reset-password", new { token, newPassword });
+        Task<HttpResponseMessage> Reset(string otp) => c.PostAsJsonAsync(Auth + "reset-password", new { email, otp, newPassword });
         var unknown = await c.PostAsJsonAsync(Auth + "forgot-password", new { email = ApiFactory.NewEmail() });
         var forgot = await c.PostAsJsonAsync(Auth + "forgot-password", new { email });
         Assert.Equal(Accepted, forgot.StatusCode);
         Assert.Equal(await unknown.Content.ReadAsStringAsync(), await forgot.Content.ReadAsStringAsync());
-        Assert.Equal(BadRequest, (await Reset(token)).StatusCode);
-        f.Clock.Offset += TimeSpan.FromMinutes(31);
-        Assert.Equal(BadRequest, (await Reset(f.Inbox.Token(email))).StatusCode);
+        var current = f.Inbox.Code(email);
+        var wrong = current == "000000" ? "000001" : "000000";
+        Assert.Equal(BadRequest, (await Reset(wrong)).StatusCode);
         Assert.Equal(Accepted, (await c.PostAsJsonAsync(Auth + "forgot-password", new { email })).StatusCode);
-        var reset = f.Inbox.Token(email);
+        Assert.True(current == f.Inbox.Code(email));
+        f.Clock.Offset += TimeSpan.FromMinutes(10);
+        Assert.Equal(BadRequest, (await Reset(f.Inbox.Code(email))).StatusCode);
+        Assert.Equal(Accepted, (await c.PostAsJsonAsync(Auth + "forgot-password", new { email })).StatusCode);
+        var reset = f.Inbox.Code(email);
         using (var scope = f.Services.CreateScope())
         {
             var user = await scope.ServiceProvider.GetRequiredService<LedgerDb>().Users.SingleAsync(u => u.Email == email);
@@ -69,7 +78,7 @@ public class MultiUserTests
         Assert.Equal(Unauthorized, (await c.GetAsync("/api/orders")).StatusCode);
         Assert.Equal(Unauthorized, (await Login(c, email, password)).StatusCode);
         Assert.Equal(OK, (await Login(c, email, newPassword)).StatusCode);
-        var secrets = new[] { password, newPassword, reset, token, expired, old };
+        var secrets = new[] { password, newPassword, reset, verificationCode, expired, old };
         var leaked = f.Logs.Messages.Any(m => secrets.Any(m.Contains));
         Assert.False(leaked);
     }
@@ -94,7 +103,7 @@ public class MultiUserTests
         {
             var email = ApiFactory.NewEmail();
             Assert.Equal(Accepted, (await Register(client, email, pw)).StatusCode);
-            Assert.Equal(NoContent, (await Verify(client, f.Inbox.Token(email))).StatusCode);
+            Assert.Equal(NoContent, (await Verify(client, email, f.Inbox.Code(email))).StatusCode);
             Assert.Equal(OK, (await Login(client, email, pw)).StatusCode);
             var customerId = await Add(client, customers, new { name = "QA", ownerId = Guid.NewGuid() });
             var credentialId = await Add(client, accounts, new { customerId, username = "QA", password = pw });
@@ -144,6 +153,30 @@ public class MultiUserTests
     }
 
     [Fact]
+    public async Task UserFlowsActivateFromDeliveredMimeMessage()
+    {
+        var pickup = Directory.CreateTempSubdirectory("LearnLedger-");
+        try
+        {
+            await using var f = new ApiFactory(live: Live, pickup: pickup.FullName);
+            using var c = f.Start();
+            var email = ApiFactory.NewEmail();
+            Assert.Equal(Accepted, (await Register(c, email, f.Password)).StatusCode);
+            using var message = await MimeKit.MimeMessage.LoadAsync(pickup.GetFiles("*.eml").Single().FullName);
+            Assert.True(message.To.Mailboxes.Single().Address == email);
+            var code = System.Text.RegularExpressions.Regex.Match(message.TextBody!, @"\b[0-9]{6}\b").Value;
+            Assert.True(code.Length == 6 && message.HtmlBody!.Contains(code));
+            Assert.Equal(NoContent, (await Verify(c, email, code)).StatusCode);
+            Assert.Equal(OK, (await Login(c, email, f.Password)).StatusCode);
+        }
+        finally
+        {
+            foreach (var file in pickup.GetFiles("*.eml")) file.Delete();
+            pickup.Delete();
+        }
+    }
+
+    [Fact]
     public async Task ProductionRequiresKey()
     {
         await using var f = new ApiFactory(production: true, missingKey: true);
@@ -151,16 +184,62 @@ public class MultiUserTests
         Assert.Contains("RESEND_API_KEY", error.Message);
     }
 
-    [Fact]
-    public async Task DevelopmentLogsOnlyLocalLink()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProviderSelectionAndInlineGmailLogo(bool hasResend)
     {
-        await using var f = new ApiFactory(localMail: true);
+        await using var f = new ApiFactory(production: true, missingKey: !hasResend, gmail: true);
+        using var client = f.Start();
+        var transport = f.Services.GetRequiredService<IMailTransport>();
+        if (hasResend) Assert.IsType<ResendSender>(transport);
+        else Assert.IsType<GmailSender>(transport);
+        var mail = new AccountMail(ApiFactory.NewEmail(), "Xác thực email", "012345");
+        using var message = GmailSender.Compose(mail, "sender@example.invalid");
+        Assert.Equal("LearnLedger", message.From.Mailboxes.Single().Name);
+        Assert.True(message.HtmlBody!.Contains("cid:" + AccountMail.LogoId) && message.HtmlBody.Contains(mail.Code));
+        Assert.True(message.TextBody!.Contains(mail.Code) && message.TextBody.Contains("10 phút"));
+        var logo = message.BodyParts.Single(p => p.ContentId == AccountMail.LogoId);
+        Assert.Equal("image/png", logo.ContentType.MimeType);
+        Assert.False(logo.IsAttachment);
+    }
+
+    [Fact]
+    public async Task UserFlowsOtpLockAndUnlock()
+    {
+        await using var f = new ApiFactory(live: Live);
         using var c = f.Start();
-        Assert.Equal(Accepted, (await Register(c, ApiFactory.NewEmail(), f.Password)).StatusCode);
-        var logged = f.Logs.Messages.Any(m => m.Contains("http://localhost:5173/xac-thuc-email#token="));
-        var leaked = f.Logs.Messages.Any(m => m.Contains(f.Password));
-        Assert.True(logged);
-        Assert.False(leaked);
+        var email = ApiFactory.NewEmail();
+        Assert.Equal(Accepted, (await Register(c, email, f.Password)).StatusCode);
+        var code = f.Inbox.Code(email);
+        var wrong = code == "999999" ? "000000" : "999999";
+        for (int i = 0; i < 4; i++)
+            Assert.Equal(BadRequest, (await Verify(c, email, wrong)).StatusCode);
+        var blocked = await Verify(c, email, wrong);
+        Assert.Equal(TooManyRequests, blocked.StatusCode);
+        Assert.Equal(TimeSpan.FromMinutes(5), blocked.Headers.RetryAfter!.Delta);
+        f.Clock.Offset = TimeSpan.FromSeconds(299);
+        Assert.Equal(TooManyRequests, (await Verify(c, email, code)).StatusCode);
+        await c.PostAsJsonAsync(Auth + "resend-verification", new { email });
+        Assert.True(f.Inbox.Code(email) == code);
+        f.Clock.Offset = TimeSpan.FromMinutes(5);
+        Assert.Equal(NoContent, (await Verify(c, email, code)).StatusCode);
+    }
+
+    [Fact]
+    public async Task UserFlowsRollingResendLimit()
+    {
+        await using var f = new ApiFactory(live: Live);
+        using var c = f.Start();
+        var email = ApiFactory.NewEmail();
+        Assert.Equal(Accepted, (await Register(c, email, f.Password)).StatusCode);
+        foreach (var (minute, count) in new[] { (1, 2), (2, 3), (3, 4), (14, 4), (15, 5) })
+        {
+            f.Clock.Offset = TimeSpan.FromMinutes(minute);
+            Assert.Equal(Accepted, (await c.PostAsJsonAsync(Auth + "resend-verification", new { email })).StatusCode);
+            var delivered = f.Inbox.Messages.Count;
+            Assert.Equal(count, delivered);
+        }
     }
 
     [Fact]
@@ -168,8 +247,7 @@ public class MultiUserTests
     {
         var probe = new MailProbe();
         var sender = new ResendSender(probe, "LearnLedger <mail@example.invalid>");
-        await sender.DeliverAsync(new AccountMail(ApiFactory.NewEmail(), "Xác thực email LearnLedger",
-            "https://learnledger-theta.vercel.app/xac-thuc-email#token=" + Guid.NewGuid().ToString("N"), "24 giờ"), default);
+        await sender.DeliverAsync(new AccountMail(ApiFactory.NewEmail(), "Xác thực email", "012345"), default);
         Assert.True(probe.Valid);
     }
 
@@ -183,8 +261,10 @@ public class MultiUserTests
             Valid = request.Method == HttpMethod.Post && request.RequestUri?.AbsoluteUri == "https://api.resend.com/emails"
                 && body.GetProperty("to").GetArrayLength() == 1 && body.GetProperty("from").GetString()!.Contains("LearnLedger")
                 && body.GetProperty("subject").GetString()!.Contains("Xác thực")
-                && body.GetProperty("html").GetString()!.Contains("/xac-thuc-email#token=")
-                && body.GetProperty("text").GetString()!.Contains("24 giờ");
+                && body.GetProperty("html").GetString()!.Contains("cid:" + AccountMail.LogoId)
+                && body.GetProperty("attachments")[0].GetProperty("content_id").GetString() == AccountMail.LogoId
+                && body.GetProperty("attachments")[0].GetProperty("content").GetBytesFromBase64().Length > 100
+                && body.GetProperty("text").GetString()!.Contains("10 phút");
             return new HttpResponseMessage(OK);
         }
     }

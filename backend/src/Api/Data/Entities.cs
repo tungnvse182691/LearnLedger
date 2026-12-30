@@ -18,6 +18,14 @@ public sealed class User
     [System.Text.Json.Serialization.JsonIgnore]
     public string? ResetHash { get; set; }
     public DateTime? ResetExpiresAt { get; set; }
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public Guid OtpVersion { get; set; } = Guid.NewGuid();
+    public int OtpFailures { get; set; }
+    public DateTime? OtpLockedUntil { get; set; }
+    public DateTime? OtpLastSent { get; set; }
+    public DateTime? OtpPreviousSent { get; set; }
+    public DateTime? OtpThirdSent { get; set; }
+    public DateTime? OtpFourthSent { get; set; }
 }
 
 public abstract class Record

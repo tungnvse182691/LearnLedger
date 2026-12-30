@@ -36,7 +36,8 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).All
     .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type")));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<Passwords>();
-AccountMail.Configure(builder, origins);
+AccountMail.Configure(builder);
+builder.Services.AddSingleton(new OtpCodes(Required("CREDENTIAL_KEY")));
 builder.Services.AddSingleton(new CredentialCipher(Required("CREDENTIAL_KEY")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();

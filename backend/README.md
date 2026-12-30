@@ -10,9 +10,10 @@ Cần .NET SDK 10. Chạy lệnh từ thư mục `backend`. Trên máy đã cài
 | --- | --- |
 | `DATABASE_URL` | Chuỗi kết nối dạng Npgsql với Host, Port, Database, Username và Password. Dùng Supabase Session pooler cổng 5432 với role riêng của API. |
 | `CREDENTIAL_KEY` | Base64 của đúng 32 byte ngẫu nhiên. Sao lưu an toàn trước khi lưu dữ liệu. Thay khoá phải giải mã và mã hoá lại dữ liệu cũ. |
-| `RESEND_API_KEY` | Khóa Resend trong môi trường máy chủ. Thiếu khóa ngoài Development sẽ dừng khởi động với lỗi cấu hình. |
-| `RESEND_FROM` | Địa chỉ gửi đã xác minh tại Resend, có thể kèm tên LearnLedger. Bắt buộc khi có khóa. |
-| `FRONTEND_URL` | Origin nhận liên kết, phải nằm trong CORS_ORIGINS. Mặc định http://localhost:5173 khi phát triển và https://learnledger-theta.vercel.app khi chạy production. |
+| `RESEND_API_KEY` | Khi có khóa, ưu tiên gửi qua Resend. |
+| `RESEND_FROM` | Địa chỉ gửi đã xác minh, bắt buộc khi dùng Resend. |
+| `GMAIL_USERNAME` | Địa chỉ tài khoản Gmail khi không cấu hình Resend. |
+| `GMAIL_APP_PASSWORD` | Mật khẩu ứng dụng của tài khoản Gmail, chỉ cấp qua môi trường máy chủ. |
 | `CORS_ORIGINS` | Các origin cách nhau bằng dấu phẩy. Production chỉ dùng https://learnledger-theta.vercel.app. Development có thể thêm http://localhost:5173. |
 | `ASPNETCORE_ENVIRONMENT` | Development khi chạy HTTP local, Production trên Render. |
 | `PORT` | Render tự cấp. Nếu không có, dùng cấu hình URL của ASP.NET Core. |
@@ -38,7 +39,7 @@ dotnet run --project src/Api --urls http://localhost:5168
 
 Project Supabase `learnledger` dùng schema riêng `learnledger`. Kết nối Supabase kiểm tra máy chủ bằng VerifyFull và [chứng chỉ CA công khai của Supabase](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) trong `src/Api/supabase-ca.crt`. Đây là chứng chỉ công khai, không chứa khoá riêng.
 
-Đã áp dụng InitialLedger và MultiUser. MultiUser dừng nếu ba bảng nghiệp vụ có dữ liệu cũ. Cần lập ánh xạ chủ sở hữu đã xác minh trước khi chuyển một DB có dữ liệu. Với DB mới, quản trị viên cần tạo role đăng nhập `learnledger_api` có mật khẩu ngẫu nhiên riêng, không có quyền quản trị, tạo DB, tạo role hoặc bỏ qua RLS. Chạy migration bằng tài khoản chủ schema. Không dùng tài khoản chủ schema để chạy API. Role ứng dụng chỉ được SELECT, INSERT và UPDATE trên users và ba bảng nghiệp vụ, có RLS riêng và không có quyền DELETE. Không cấp quyền cho client Supabase.
+Đã áp dụng InitialLedger, MultiUser và EmailOtp. MultiUser dừng nếu ba bảng nghiệp vụ có dữ liệu cũ. Cần lập ánh xạ chủ sở hữu đã xác minh trước khi chuyển một DB có dữ liệu. Với DB mới, quản trị viên cần tạo role đăng nhập `learnledger_api` có mật khẩu ngẫu nhiên riêng, không có quyền quản trị, tạo DB, tạo role hoặc bỏ qua RLS. Chạy migration bằng tài khoản chủ schema. Không dùng tài khoản chủ schema để chạy API. Role ứng dụng chỉ được SELECT, INSERT và UPDATE trên users và ba bảng nghiệp vụ, có RLS riêng và không có quyền DELETE. Không cấp quyền cho client Supabase.
 
 ```powershell
 dotnet tool restore
@@ -54,10 +55,10 @@ Các API dữ liệu và logout yêu cầu cookie phiên. Gửi JSON camelCase, 
 | Phương thức | Đường dẫn | Kết quả |
 | --- | --- | --- |
 | POST | /api/auth/register | email, password, displayName. Trả 202 và message chung kể cả khi email trùng |
-| POST | /api/auth/verify-email | token. Thành công trả 204 |
+| POST | /api/auth/verify-email | email, otp. Thành công trả 204 |
 | POST | /api/auth/resend-verification | email. Trả 202 và message chung |
 | POST | /api/auth/forgot-password | email. Trả 202 và message chung |
-| POST | /api/auth/reset-password | token, newPassword. Trả 204 và vô hiệu hóa toàn bộ phiên cũ |
+| POST | /api/auth/reset-password | email, otp, newPassword. Trả 204 và vô hiệu hóa toàn bộ phiên cũ |
 | POST | /api/auth/login | email, password. Trả 200 kèm phiên như /me. Sai thông tin hoặc chưa xác thực trả 401 chung |
 | POST | /api/auth/logout | Xoá cookie |
 | GET | /api/auth/me | 200 với authenticated và user, kể cả khi chưa đăng nhập |
@@ -74,11 +75,15 @@ Các API dữ liệu và logout yêu cầu cookie phiên. Gửi JSON camelCase, 
 ### Luồng tài khoản cho frontend
 
 - Có 23 endpoint API và một endpoint health. Gửi JSON với `credentials: "include"`. Đăng nhập bằng email thay cho username quản trị cũ. Email tối đa 254 ký tự, bỏ khoảng trắng hai đầu và chuyển chữ thường. Tên hiển thị từ 1 đến 100 ký tự. Mật khẩu mới từ 12 đến 1024 ký tự, không được toàn khoảng trắng, được băm bằng PasswordHasher PBKDF2 với 210.000 vòng.
-- Đăng ký xong, hiển thị hướng dẫn kiểm tra email. FE đọc fragment `/xac-thuc-email#token=…` hoặc `/dat-lai-mat-khau#token=…`, xóa fragment khỏi lịch sử bằng history.replaceState và gửi token trong JSON của endpoint tương ứng. Không đưa token vào query, log hoặc dịch vụ phân tích. Xác thực xong cần đăng nhập. Khi reset thành công chuyển về đăng nhập.
-- Token ngẫu nhiên 32 byte, mã hóa base64url. DB chỉ lưu SHA-256. Xác thực có hạn 24 giờ, đặt lại có hạn 30 phút. Liên kết mới thay thế liên kết cùng loại. Mỗi token chỉ được dùng một lần. Token sai, hết hạn hoặc đã dùng trả 400 và message chung. Dữ liệu không hợp lệ trả 400. API giới hạn tần suất trả 429 kèm Retry-After tính bằng giây.
+- Sau khi đăng ký, nhập OTP từ email và gửi `email`, `otp` đến `POST /api/auth/verify-email`. Khi cần mã mới, gọi `POST /api/auth/resend-verification` với email. Sau khi xác thực thành công, người dùng đăng nhập bằng mật khẩu.
+- Để đặt lại mật khẩu, gọi `POST /api/auth/forgot-password` với email, kể cả khi yêu cầu gửi lại. Gửi `email`, `otp`, `newPassword` đến `POST /api/auth/reset-password`. Khi nhận 204, chuyển về đăng nhập. Phiên cũ mất hiệu lực.
+- `otp` là **chuỗi đúng 6 chữ số ASCII**, giữ cả số 0 ở đầu. Không đưa OTP vào URL, log hay hệ thống phân tích. Mỗi mã có hạn 10 phút, chỉ dùng một lần và bị thay thế khi phát hành mã mới. DB chỉ lưu HMAC-SHA256 ràng buộc người dùng, mục đích, thời hạn và mã. Khóa HMAC được dẫn xuất riêng bằng HKDF từ CREDENTIAL_KEY.
+- FE đếm ngược 60 giây sau yêu cầu gửi. Mỗi luồng cho phép tối đa 4 thư trong cửa sổ trượt 15 phút, gồm thư đầu và 3 lần gửi lại. Trong thời gian chờ, khi vượt hạn mức gửi theo tài khoản, khi đang khóa OTP hoặc email không phù hợp, server vẫn trả 202 chung và không tạo thư. Giới hạn IP độc lập có thể trả 429.
+- Mã sai, hết hạn hoặc đã dùng trả 400 chung. Sau 5 lần nhập sai mã đúng định dạng, khóa nhập OTP của tài khoản 5 phút, kể cả nhập mã đúng. Khi khóa trả 429 kèm `retryAfterSeconds` và `Retry-After`. Gửi lại không xóa số lần sai. Hai endpoint kiểm tra OTP dùng chung hạn mức 20 yêu cầu/phút/IP. Khóa OTP độc lập với khóa đăng nhập.
 - Phản hồi login và me có dạng `{ "authenticated": true, "user": { "id": "…", "email": "…", "displayName": "…", "emailVerified": true } }`. Khi chưa đăng nhập, me trả `{ "authenticated": false, "user": null }`. API dữ liệu trả 401 khi phiên thiếu hoặc hết hiệu lực.
 - Server lấy ownerId từ phiên đã xác minh. Không gửi ownerId từ FE. EF Core lọc theo chủ và deletedAt, khóa ngoại ghép ngăn liên kết khác chủ. ID thuộc người khác trả 404, kể cả khi xem mật khẩu hoặc gắn tài khoản vào đơn. Dashboard và các danh sách chỉ chứa dữ liệu của người đang đăng nhập. RLS giới hạn role truy cập schema, phân quyền người dùng nằm ở API.
-- Chỉ trong Development khi thiếu khóa, hệ thống ghi link vào log local để thử. Bảo vệ log này như mật khẩu, không chuyển tiếp ra ngoài. Khi có khóa, email qua Resend chạy trong hàng đợi bộ nhớ tối đa 256 thư. 202 xác nhận đã tiếp nhận yêu cầu, không bảo đảm đã giao thư. Nếu tiến trình dừng, hàng đợi đầy hoặc gửi lỗi, người dùng có thể yêu cầu liên kết mới. Lỗi gửi được ghi chung, không ghi địa chỉ hoặc token.
+- Thư gửi dưới tên LearnLedger, gồm HTML có logo PNG nhúng qua CID và bản chữ thường. Có khóa Resend thì dùng Resend. Khi thiếu khóa, dùng Gmail SMTP qua smtp.gmail.com cổng 587 với STARTTLS bắt buộc. Không tự đổi nhà cung cấp sau lỗi gửi. Ngoài Development, thiếu cả hai cấu hình sẽ dừng khởi động. Cấu hình dở dang cũng gây lỗi.
+- Trong Development khi không cấu hình nhà cung cấp, mở thư .eml tại `%LOCALAPPDATA%\LearnLedger\DevMail` trên Windows. Bảo vệ và xóa thư thử sau khi dùng. Không ghi OTP vào log. Khi dùng nhà cung cấp thật, hàng đợi trong bộ nhớ chứa tối đa 256 thư. HTTP 202 không bảo đảm đã giao thư. Khi tiến trình dừng, hàng đợi đầy hoặc gửi lỗi, yêu cầu mã mới sau thời gian chờ.
 
 ### Đếm ngược khi đăng nhập bị khóa
 

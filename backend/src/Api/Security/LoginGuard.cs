@@ -36,6 +36,8 @@ public sealed class LoginGuard(TimeProvider clock) : IDisposable
                 ? RateLimitPartition.GetNoLimiter("locked")
                 : RateLimitPartition.GetFixedWindowLimiter(Source(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+            o.AddPolicy("otp", ctx => RateLimitPartition.GetFixedWindowLimiter(Source(ctx),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
             foreach (var policy in new[] { "register", "resend-verification", "forgot-password" })
                 o.AddPolicy(policy, ctx => RateLimitPartition.GetFixedWindowLimiter(policy + Source(ctx),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));

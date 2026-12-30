@@ -243,6 +243,35 @@ namespace Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("email_verified");
 
+                    b.Property<int>("OtpFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("otp_failures");
+
+                    b.Property<DateTime?>("OtpFourthSent")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("otp_fourth_sent");
+
+                    b.Property<DateTime?>("OtpLastSent")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("otp_last_sent");
+
+                    b.Property<DateTime?>("OtpLockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("otp_locked_until");
+
+                    b.Property<DateTime?>("OtpPreviousSent")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("otp_previous_sent");
+
+                    b.Property<DateTime?>("OtpThirdSent")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("otp_third_sent");
+
+                    b.Property<Guid>("OtpVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("otp_version");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text")

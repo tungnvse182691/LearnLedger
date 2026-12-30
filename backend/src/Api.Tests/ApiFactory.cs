@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Api.Tests;
 
-sealed class ApiFactory(bool production = false, bool live = false, bool missingKey = false, bool localMail = false) : WebApplicationFactory<Program>
+sealed class ApiFactory(bool production = false, bool live = false, bool missingKey = false, bool gmail = false, string? pickup = null) : WebApplicationFactory<Program>
 {
     readonly SqliteConnection connection = new("Data Source=:memory:");
     public readonly Inbox Inbox = new();
@@ -28,7 +28,8 @@ sealed class ApiFactory(bool production = false, bool live = false, bool missing
         builder.UseEnvironment(production ? "Production" : "Development");
         builder.UseSetting("RESEND_API_KEY", production && !missingKey ? Guid.NewGuid().ToString("N") : "");
         builder.UseSetting("RESEND_FROM", "LearnLedger <mail@example.invalid>");
-        builder.UseSetting("FRONTEND_URL", production ? "https://learnledger-theta.vercel.app" : "http://localhost:5173");
+        builder.UseSetting("GMAIL_USERNAME", gmail ? "sender@example.invalid" : "");
+        builder.UseSetting("GMAIL_APP_PASSWORD", gmail ? Guid.NewGuid().ToString("N") : "");
         builder.UseSetting("CREDENTIAL_KEY", Key);
         if (!live) builder.UseSetting("DATABASE_URL", Connection);
         builder.ConfigureLogging(log => log.AddProvider(Logs));
@@ -36,7 +37,7 @@ sealed class ApiFactory(bool production = false, bool live = false, bool missing
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
-            if (!localMail) services.AddSingleton<IMailSender>(Inbox);
+            services.AddSingleton<IMailSender>(pickup == null ? Inbox : new LocalMail(pickup));
             if (live) return;
             services.RemoveAll<IDbContextOptionsConfiguration<LedgerDb>>();
             connection.Open();
@@ -87,5 +88,5 @@ sealed class Inbox : IMailSender
 {
     public readonly System.Collections.Concurrent.ConcurrentQueue<AccountMail> Messages = new();
     public void Send(AccountMail mail) => Messages.Enqueue(mail);
-    public string Token(string email) => Messages.Last(m => m.To == email).Link.Split("#token=")[1];
+    public string Code(string email) => Messages.Last(m => m.To == email).Code;
 }
