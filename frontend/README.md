@@ -7,7 +7,11 @@ Giao diện React dùng API giả lập MSW. Chỉ dùng dữ liệu giả. Khô
 Dùng Node.js 22.15.1 hoặc bản tương thích với Vite 8. Trong thư mục frontend chạy `npm ci`, sau đó `npm run dev`. Mở http://localhost:5173/ và chọn **Đăng nhập bằng tài khoản mẫu**. Nếu muốn gõ thủ công, tên mẫu là `mau`, mật khẩu mẫu là `MatKhauGia123`.
 
 - `npm run build` kiểm tra TypeScript strict và tạo bản tĩnh trong dist.
-- `npm test` chạy Playwright với Chrome đã cài và máy chủ phát triển đang chạy ở cổng 5173. Kiểm tra giao diện, thao tác và ghi sáu ảnh vào thư mục screenshots ở gốc dự án. Bài thử sao chép dùng bộ nhớ tạm của trình duyệt.
+- `npm test` chạy Playwright với Chrome đã cài và máy chủ phát triển đang chạy ở cổng 5173. Kiểm tra giao diện, thao tác và ghi ảnh sáng và tối vào thư mục screenshots ở gốc dự án. Bài thử sao chép dùng bộ nhớ tạm của trình duyệt.
+
+## Giao diện
+
+Lần đầu mở web dùng chế độ tối. Nút mặt trời hoặc mặt trăng trên màn đăng nhập và thanh điều hướng chuyển chế độ. Trình duyệt lưu lựa chọn trong localStorage với khoá learnledger.theme. Nếu trình duyệt chặn lưu trữ, lựa chọn chỉ có hiệu lực trong trang đang mở.
 
 ## Dữ liệu và cách tính
 

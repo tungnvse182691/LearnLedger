@@ -1,3 +1,4 @@
+import { ThemeToggle } from "./ThemeToggle";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,7 +21,10 @@ export function Login({ done }: { done: () => void }) {
       <form className="card" onSubmit={handleSubmit((v) => login.mutate(v))}>
         <Brand />
         <p className="tag">LEARNING, ACCOUNTED FOR</p>
-        <h1>Đăng nhập</h1>
+        <div className="login-heading">
+          <h1>Đăng nhập</h1>
+          <ThemeToggle />
+        </div>
         <label>
           Tên đăng nhập
           <input autoComplete="username" {...register("username")} />

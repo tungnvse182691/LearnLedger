@@ -36,6 +36,13 @@
   :root {
     --rail: 80px;
   }
+  aside .theme-toggle span {
+    display: none;
+  }
+  aside .theme-toggle {
+    padding: 12px;
+    justify-content: center;
+  }
   aside .brand span,
   nav a,
   .exit span {
@@ -97,7 +104,7 @@
   .stat > :first-child {
     grid-column: 1/-1;
     font-weight: 700;
-    color: var(--color-brand);
+    color: var(--accent-text);
   }
   [data-label]:before {
     content: attr(data-label);
@@ -123,6 +130,9 @@
     position: relative;
     padding: 12px 16px;
     border: 0;
+  }
+  aside .theme-toggle {
+    margin: 0 4px 0 auto;
   }
   aside .brand {
     margin: 0;

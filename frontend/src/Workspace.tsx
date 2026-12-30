@@ -1,3 +1,4 @@
+import { ThemeToggle } from "./ThemeToggle";
 import { useRef, useState, useEffect } from "react";
 import {
   NavLink,
@@ -91,6 +92,7 @@ export function Workspace({ logout }: { logout: () => Promise<void> }) {
             </NavLink>
           ))}
         </nav>
+        <ThemeToggle />
         {exit}
       </aside>
       <main>

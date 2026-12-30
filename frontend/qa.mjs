@@ -32,7 +32,7 @@ try {
           (e) => e.offsetWidth && (e.offsetWidth < 44 || e.offsetHeight < 44),
         )
         .map((e) => e.outerHTML.slice(0, 60)),
-      [...document.querySelectorAll("main *,nav *,dialog *")]
+      [...document.querySelectorAll("main *,aside *,dialog *,.login *")]
         .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 2)
         .map((e) => e.tagName + e.className)
         .slice(0, 6),
@@ -42,6 +42,27 @@ try {
   };
   await p.goto("http://localhost:5173/don-hang");
   await p.waitForURL("**/dang-nhap");
+  const mode = () =>
+    p.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  const capture = async (page, width, theme) => {
+    await p.screenshot({
+      path: `../screenshots/${page}-${width}-${theme}.png`,
+      fullPage: width !== 390,
+    });
+  };
+  assert.equal(await mode(), "dark");
+  for (const width of [1440, 390]) {
+    await p.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    await check();
+    await capture("dang-nhap", width, "toi");
+    await click("Chế độ sáng");
+    await p.reload();
+    await p.locator(".login").waitFor();
+    assert.equal(await mode(), "light");
+    await check();
+    await capture("dang-nhap", width, "sang");
+    await click("Chế độ tối");
+  }
   await p.locator("input").first().fill("sai");
   await p.locator("input").last().fill("sai");
   await click("Đăng nhập");
@@ -59,6 +80,32 @@ try {
     ].entries()) {
       await nav(name);
       await check();
+      if (index < 3 && [1440, 390].includes(width))
+        await capture(
+          ["tong-quan", "don-hang", "tai-khoan"][index],
+          width,
+          "toi",
+        );
+      await click("Chế độ sáng");
+      assert.equal(await mode(), "light");
+      if (width === 1440 && !index) {
+        await p.reload();
+        await p.locator(".metrics strong").first().waitFor();
+        assert.equal(await mode(), "light");
+      }
+      await check();
+      if (index < 3 && [1440, 390].includes(width))
+        await capture(
+          ["tong-quan", "don-hang", "tai-khoan"][index],
+          width,
+          "sang",
+        );
+      await click("Chế độ tối");
+      assert.equal(await mode(), "dark");
+      assert.equal(
+        await p.evaluate(() => localStorage.getItem("learnledger.theme")),
+        "dark",
+      );
       if (index < 3 && [1440, 390].includes(width))
         await p.screenshot({
           path:
