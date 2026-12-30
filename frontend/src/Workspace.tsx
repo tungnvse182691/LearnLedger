@@ -68,6 +68,11 @@ export function Workspace({ logout }: { logout: () => Promise<void> }) {
   if (index < 0) return <Navigate replace to="/" />;
   const kind: Kind =
     index === 2 ? "customers" : index === 3 ? "credentials" : "orders";
+  const toast = message && (
+    <div role="status" className="toast">
+      {message}
+    </div>
+  );
   const exit = (
     <button
       className="exit"
@@ -137,18 +142,16 @@ export function Workspace({ logout }: { logout: () => Promise<void> }) {
               </Routes>
             </section>
             {editor && (
-              <EditDialog editor={editor} close={() => edit(undefined)} />
+              <EditDialog editor={editor} close={() => edit(undefined)}>
+                {toast}
+              </EditDialog>
             )}
           </context.Provider>
         ) : (
           <Loading />
         )}
       </main>
-      {message && (
-        <div role="status" className="toast">
-          {message}
-        </div>
-      )}
+      {!editor && toast}
     </>
   );
 }

@@ -546,6 +546,16 @@ header {
 .detail p {
   white-space: pre-line;
 }
+.copy-login {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  color: var(--accent-text);
+  font-size: 14px;
+}
+.copy-login button:disabled {
+  cursor: not-allowed;
+}
 .credential {
   display: grid;
   grid-template-columns: 1fr 1.6fr 1.2fr auto;
@@ -653,6 +663,7 @@ footer .bad {
   margin-right: auto;
 }
 .toast {
+  pointer-events: none;
   position: fixed;
   bottom: 32px;
   right: 32px;

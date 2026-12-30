@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { CopyLogin } from "./CopyCredential";
 import { Trash2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -29,9 +36,11 @@ function onBackdrop(e: MouseEvent<HTMLDialogElement>) {
 export function EditDialog({
   editor,
   close,
+  children,
 }: {
   editor: Editor;
   close: () => void;
+  children: ReactNode;
 }) {
   const { kind, item } = editor;
   const client = useQueryClient();
@@ -60,6 +69,11 @@ export function EditDialog({
   const v = watch(),
     paidAmount = collected(v),
     gain = v.price - v.toolCost - v.otherCost;
+  const selectedAccount = v.credentialId
+    ? credentials.find(
+        (c) => c.id === v.credentialId && c.customerId === v.customerId,
+      )
+    : undefined;
   async function persist(values?: Fields) {
     lock(true);
     fail("");
@@ -215,6 +229,7 @@ export function EditDialog({
                 <div className="wide">
                   Mật khẩu *<Secret field={register("password")} />
                 </div>
+                <CopyLogin account={v} />
               </>
             )}
             {kind === "orders" && (
@@ -235,6 +250,7 @@ export function EditDialog({
                       ))}
                   </select>
                 </label>
+                {selectedAccount && <CopyLogin account={selectedAccount} />}
                 {(
                   [
                     ["price", "Giá"],
@@ -361,6 +377,7 @@ export function EditDialog({
           )}
         </footer>
       </form>
+      {children}
     </dialog>
   );
 }

@@ -5,7 +5,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node qa.mjs && node qa-payment.mjs && node qa-dialog.mjs"
+    "test": "node qa.mjs && node qa-payment.mjs && node qa-dialog.mjs && node qa-copy.mjs"
   },
   "keywords": [],
   "author": "",

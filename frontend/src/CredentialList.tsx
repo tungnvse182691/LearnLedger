@@ -1,17 +1,10 @@
-import { Copy, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
+import { CopyCredential } from "./CopyCredential";
 import { useLedger } from "./context";
 import { Secret } from "./Secret";
 import type { Credential } from "./types";
 export function CredentialList({ rows }: { rows: Credential[] }) {
-  const { edit, notify } = useLedger();
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      notify("Đã sao chép");
-    } catch {
-      notify("Không thể sao chép. Kiểm tra quyền trình duyệt.");
-    }
-  }
+  const { edit } = useLedger();
   return (
     <>
       {rows.map((c) => (
@@ -22,21 +15,11 @@ export function CredentialList({ rows }: { rows: Credential[] }) {
           </span>
           <div>
             {c.username}
-            <button
-              aria-label="Sao chép tên đăng nhập"
-              onClick={() => copy(c.username)}
-            >
-              <Copy />
-            </button>
+            <CopyCredential account={c} field="username" />
           </div>
           <div>
             <Secret value={c.password} />
-            <button
-              aria-label="Sao chép mật khẩu"
-              onClick={() => copy(c.password)}
-            >
-              <Copy />
-            </button>
+            <CopyCredential account={c} field="password" />
           </div>
           <button
             aria-label="Sửa tài khoản"
