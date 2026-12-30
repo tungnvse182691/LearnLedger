@@ -46,7 +46,7 @@ try {
     p.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   const capture = async (page, width, theme) => {
     await p.screenshot({
-      path: `../screenshots/${page}-${width}-${theme}.png`,
+      path: `../screenshots/${page}-${width}-${theme}-v2.png`,
       fullPage: width !== 390,
     });
   };
@@ -67,8 +67,58 @@ try {
   await p.locator("input").last().fill("sai");
   await click("Đăng nhập");
   await p.locator("[role=alert]").waitFor();
+
+  await p.emulateMedia({ reducedMotion: "no-preference" });
+  await p.evaluate(() => {
+    window.counts = new Set();
+    const observer = new MutationObserver(() => {
+      const n = document.querySelector(".metrics strong");
+      if (n) window.counts.add(n.textContent);
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    setTimeout(() => observer.disconnect(), 12000);
+  });
   await click("Đăng nhập bằng tài khoản mẫu");
   await p.locator(".metrics strong").first().waitFor();
+
+  await wait(500);
+  const frames = await p.evaluate(() => window.counts.size);
+  assert(frames > 2);
+  console.log("Số giá trị đếm", frames);
+  await p.locator(".bars").last().hover();
+  const tip = p.getByRole("tooltip");
+  await tip.waitFor();
+  assert.match(await tip.innerText(), /Doanh thu.*đ/s);
+  console.log(await tip.innerText());
+  await p.mouse.move(0, 0);
+  for (const page of ["Đơn hàng", "Khách hàng"]) {
+    await nav(page);
+    await p.locator("input[type=search]").waitFor();
+    await p.keyboard.press("/");
+    assert(
+      await p
+        .locator("input[type=search]")
+        .evaluate((e) => e === document.activeElement),
+    );
+    await p.keyboard.press("/");
+    assert.equal(await p.locator("input[type=search]").inputValue(), "/");
+    await p.locator("input[type=search]").fill("");
+  }
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await nav("Tổng quan");
+  assert.equal(
+    await p
+      .locator(".bars i")
+      .first()
+      .evaluate((e) => getComputedStyle(e).animationName),
+    "none",
+  );
+  await p.emulateMedia({ reducedMotion: "no-preference" });
+  await nav("Đơn hàng");
   for (const width of [1440, 390, 768, 1024]) {
     await p.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     for (const [index, name] of [
@@ -80,7 +130,7 @@ try {
     ].entries()) {
       await nav(name);
       await check();
-      if (index < 3 && [1440, 390].includes(width))
+      if (index < 2 && [1440, 390].includes(width))
         await capture(
           ["tong-quan", "don-hang", "tai-khoan"][index],
           width,
@@ -94,7 +144,7 @@ try {
         assert.equal(await mode(), "light");
       }
       await check();
-      if (index < 3 && [1440, 390].includes(width))
+      if (index < 2 && [1440, 390].includes(width))
         await capture(
           ["tong-quan", "don-hang", "tai-khoan"][index],
           width,
@@ -106,16 +156,6 @@ try {
         await p.evaluate(() => localStorage.getItem("learnledger.theme")),
         "dark",
       );
-      if (index < 3 && [1440, 390].includes(width))
-        await p.screenshot({
-          path:
-            "../screenshots/" +
-            ["tong-quan", "don-hang", "tai-khoan"][index] +
-            "-" +
-            width +
-            ".png",
-          fullPage: width !== 390,
-        });
     }
   }
   await p.setViewportSize({ width: 390, height: 844 });
@@ -141,6 +181,9 @@ try {
   assert((await p.locator(".calc").innerText()).includes("380.000"));
   await click("Lưu");
   await p.locator("dialog").waitFor({ state: "detached" });
+
+  await p.locator(".toast").waitFor();
+  console.log(await p.locator(".toast").innerText());
   await wait(550);
   const after = await metrics();
   console.log(before, after);

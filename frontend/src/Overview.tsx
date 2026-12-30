@@ -1,11 +1,4 @@
-import {
-  TrendingUp,
-  Wallet,
-  Clock3,
-  Coins,
-  ArrowRight,
-  BookOpen,
-} from "lucide-react";
+import { TrendingUp, Wallet, Clock3, Coins, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLedger } from "./context";
 import { days } from "./ledger";
@@ -86,7 +79,10 @@ export function Overview() {
                 key={o.id}
                 onClick={() => edit({ kind: "orders", item: o })}
               >
-                <BookOpen />
+                <i
+                  aria-hidden="true"
+                  className={d < 0 ? "overdue" : d <= 3 ? "soon" : "upcoming"}
+                />
                 <span>
                   {o.courseName}
                   <small>

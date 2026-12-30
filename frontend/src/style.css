@@ -199,10 +199,13 @@ dialog {
   min-width: 0;
 }
 .card {
-  transition: transform 200ms var(--motion);
+  transition:
+    transform 200ms var(--motion),
+    border-color 200ms var(--motion);
 }
 @media (hover: hover) {
-  .card:hover {
+  .card:not(.login form):hover {
+    border-color: color-mix(in srgb, var(--color-brand) 65%, var(--color-line));
     transform: translateY(-2px);
   }
 }
@@ -457,26 +460,6 @@ header {
   position: absolute;
   top: calc(100% + 12px);
 }
-.tip {
-  display: none;
-  position: absolute;
-  bottom: 50%;
-  padding: 8px;
-  border-radius: 12px;
-  background: var(--color-raised);
-  font-size: 12px;
-  white-space: nowrap;
-  z-index: 2;
-  box-shadow: var(--shadow);
-}
-.bars:hover .tip,
-.bars:focus .tip {
-  display: block;
-}
-.bars:last-child .tip,
-.bars:nth-last-child(2) .tip {
-  right: 0;
-}
 .orderRow,
 .stat {
   display: grid;
@@ -605,20 +588,6 @@ header {
   right: 0;
   bottom: 0;
 }
-.login {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  background:
-    radial-gradient(ellipse at 50% 10%, var(--soft), transparent 60%),
-    linear-gradient(90deg, var(--color-panel) 1px, transparent 1px),
-    linear-gradient(var(--color-panel) 1px, transparent 1px);
-  background-size:
-    auto,
-    48px 48px,
-    48px 48px;
-  padding: 16px;
-}
 .login form {
   width: min(100%, 440px);
   padding: 32px;
@@ -644,10 +613,12 @@ dialog {
   width: min(640px, 96%);
   max-height: 94dvh;
   color: var(--color-ink);
-  animation: enter 200ms var(--motion);
+  animation: open-dialog 200ms var(--motion);
 }
 dialog::backdrop {
-  background: rgb(0 0 0/0.68);
+  background: rgb(0 0 0/0.48);
+  backdrop-filter: blur(4px);
+  animation: fade-in 200ms var(--motion);
 }
 body:has(dialog[open]) {
   overflow: hidden;
@@ -687,8 +658,8 @@ footer .bad {
 .toast {
   position: fixed;
   bottom: 32px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 32px;
+  animation: toast-in 220ms var(--motion);
   background: var(--color-raised);
   padding: 12px 24px;
   border-radius: 12px;
@@ -701,18 +672,6 @@ footer .bad {
   place-items: center;
   color: var(--color-sub);
   padding: 24px;
-}
-.loading i {
-  background: var(--color-raised);
-  border-radius: 16px;
-  min-height: 64px;
-  animation: pulse 300ms linear infinite alternate;
-}
-.loading .metrics i {
-  height: 128px;
-}
-.loading .panels i {
-  height: 320px;
 }
 @keyframes pulse {
   to {
@@ -727,6 +686,7 @@ footer .bad {
 }
 @keyframes slide {
   from {
-    transform: translateY(100%);
+    opacity: 0;
+    transform: translateY(32px) scale(0.98);
   }
 }

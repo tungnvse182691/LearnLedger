@@ -1,0 +1,107 @@
+.login {
+  --glow: #ac540f;
+  --sheen: #ffcf81;
+  --rule: rgb(255 222 176 / 0.07);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--color-base);
+}
+[data-theme="light"] .login {
+  --glow: #ffc56d;
+  --sheen: #fff2c5;
+  --rule: rgb(133 78 10 / 0.09);
+}
+.login::before,
+.login::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.login::before {
+  inset: -12%;
+  background:
+    radial-gradient(
+      ellipse 58% 54% at 3% 8%,
+      var(--color-base) 20%,
+      transparent 86%
+    ),
+    radial-gradient(
+      ellipse 58% 54% at 97% 92%,
+      var(--color-base) 20%,
+      transparent 86%
+    ),
+    radial-gradient(
+      ellipse 82% 78% at 14% 113%,
+      transparent 54%,
+      color-mix(in srgb, var(--glow) 44%, transparent) 67%,
+      var(--color-brand) 72%,
+      var(--sheen) 72.3%,
+      var(--glow) 73%,
+      transparent 79%
+    ),
+    radial-gradient(
+      ellipse 85% 82% at 95% -18%,
+      transparent 49%,
+      var(--glow) 68%,
+      var(--sheen) 69%,
+      var(--color-brand) 69.4%,
+      transparent 82%
+    ),
+    radial-gradient(ellipse at 40% 62%, var(--glow), transparent 62%);
+  animation: drift 28s ease-in-out infinite alternate;
+}
+.login::after {
+  inset: 0;
+  background:
+    linear-gradient(var(--rule) 1px, transparent 1px) center/100% 32px,
+    linear-gradient(90deg, var(--rule) 1px, transparent 1px) center/128px 100%;
+}
+.login form.card {
+  width: min(100%, 440px);
+  background: color-mix(in srgb, var(--color-panel) 86%, transparent);
+  backdrop-filter: blur(24px) saturate(120%);
+  border-color: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  box-shadow:
+    0 24px 72px rgb(12 13 17 / 0.22),
+    inset 0 1px 0 rgb(255 255 255/0.12);
+  transform: none;
+}
+.login .brand img,
+.login .brand span,
+.login .tag {
+  animation: enter 280ms var(--motion) backwards;
+}
+.login .brand span {
+  animation-delay: 64ms;
+}
+.login .tag {
+  animation-delay: 128ms;
+}
+.login .brand img {
+  width: 48px;
+}
+.login .tag {
+  margin-top: -4px;
+}
+.login-heading {
+  border-top: 1px solid var(--color-line);
+  padding-top: 16px;
+  margin-top: 8px;
+}
+.login input {
+  background: color-mix(in srgb, var(--color-base) 82%, transparent);
+}
+@keyframes drift {
+  from {
+    transform: translate(-3%, 2%) scale(1.02);
+  }
+  to {
+    transform: translate(4%, -4%) scale(1.1);
+  }
+}

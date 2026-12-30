@@ -1,0 +1,266 @@
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-dim) transparent;
+}
+::selection {
+  background: var(--color-brand);
+  color: var(--color-dark);
+}
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 4px;
+}
+button:active,
+a:active,
+.card:is(button):active {
+  transform: translateY(2px);
+}
+header h1 {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.date,
+.headings,
+.metrics .between,
+.urgent .between small {
+  letter-spacing: 0.04em;
+}
+.headings {
+  font-weight: 600;
+}
+.metrics .between {
+  color: var(--color-sub);
+}
+.metrics strong {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.metrics .card {
+  padding-block: 20px;
+}
+.metrics .card:first-child {
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--color-green) 7%, var(--color-panel)),
+    var(--color-panel)
+  );
+}
+.urgent button > i {
+  height: 36px;
+  width: 4px;
+  border-radius: 4px;
+  flex: none;
+  background: var(--color-brand);
+}
+.urgent button .overdue {
+  background: var(--color-red);
+}
+.urgent button .soon {
+  background: var(--color-orange);
+}
+.urgent button .upcoming {
+  opacity: 0.52;
+}
+.urgent button small {
+  margin-top: 4px;
+}
+.urgent button,
+.stat,
+.credential,
+.orderRow {
+  transition:
+    background-color 180ms var(--motion),
+    transform 160ms var(--motion);
+}
+.urgent button:hover,
+.stat:not(.headings):hover {
+  background-color: var(--color-raised);
+}
+.orderRow:not(.headings):hover {
+  color: var(--color-ink);
+}
+@media (min-width: 961px) {
+  .orderRow > :nth-child(n + 2):nth-child(-n + 4),
+  .stat > :not(:first-child) {
+    text-align: right;
+  }
+  .orderRow > :nth-child(5) {
+    text-align: center;
+  }
+  .orderRow > :last-child {
+    text-align: right;
+  }
+}
+@media (max-width: 1250px) {
+  .metrics strong {
+    font-size: 20px;
+  }
+  .metrics .between {
+    letter-spacing: normal;
+  }
+}
+@media (max-width: 760px) {
+  header h1 {
+    font-size: 24px;
+  }
+  .date {
+    letter-spacing: normal;
+  }
+}
+.search kbd {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--color-sub);
+  border: 1px solid var(--color-line);
+  background: var(--color-raised);
+  font: inherit;
+  border-radius: 4px;
+  pointer-events: none;
+}
+@media (max-width: 1100px) {
+  .search kbd {
+    display: none;
+  }
+}
+.bars {
+  border-radius: 8px;
+  transition: background-color 180ms var(--motion);
+}
+.bars i {
+  animation: draw 280ms var(--motion) backwards;
+}
+.bars:is(:hover, :focus-visible) {
+  background: var(--soft);
+}
+.tip {
+  display: none;
+  position: absolute;
+  bottom: 48%;
+  padding: 12px 16px;
+  min-width: 200px;
+  white-space: nowrap;
+  border-radius: 12px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow);
+  z-index: 3;
+  font-size: 12px;
+  pointer-events: none;
+}
+.tip span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-sub);
+}
+.tip strong {
+  font-size: 14px;
+}
+.tip span:first-of-type b {
+  color: var(--accent-text);
+}
+.bars:is(:hover, :focus-visible) .tip,
+.bars:focus:not(:hover) .tip {
+  display: grid;
+  gap: 8px;
+  animation: enter 160ms var(--motion);
+}
+.plot:has(.bars:hover) .bars:not(:hover) .tip {
+  display: none;
+}
+.bars:nth-last-child(n + 5) .tip {
+  left: 0;
+}
+.bars:nth-last-child(-n + 2) .tip {
+  right: 0;
+}
+.empty-art {
+  width: 96px;
+  height: 80px;
+  color: var(--color-sub);
+  margin-bottom: 16px;
+}
+.empty {
+  text-align: center;
+}
+.toast {
+  border-left: 4px solid var(--color-brand);
+}
+.loading i {
+  display: block;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--color-raised);
+  animation: pulse 900ms ease-in-out infinite alternate;
+}
+.loading .card > i {
+  width: 56%;
+}
+.loading .card > i + i {
+  width: 76%;
+  height: 24px;
+  margin-top: 16px;
+}
+.loading .card > i:last-child {
+  height: 12px;
+  width: 44%;
+}
+.skeleton-line,
+.skeleton-chart {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-height: 64px;
+  border-bottom: 1px solid var(--color-line);
+}
+.skeleton-line i,
+.skeleton-chart i {
+  flex: 1;
+}
+.skeleton-line i:first-child {
+  flex: 2;
+}
+.skeleton-chart {
+  height: 208px;
+  align-items: end;
+  margin: 24px 16px 0;
+}
+.loading .skeleton-filter {
+  height: 44px;
+}
+.skeleton-login {
+  width: min(100%, 440px);
+  height: 448px;
+  display: grid;
+  align-content: center;
+  gap: 24px;
+}
+@keyframes draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes open-dialog {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

@@ -6,6 +6,8 @@ import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
 import "@fontsource/be-vietnam-pro/700.css";
 import "./style.css";
+import "./login.css";
+import "./details.css";
 import "./responsive.css";
 import { App } from "./App";
 const client = new QueryClient({

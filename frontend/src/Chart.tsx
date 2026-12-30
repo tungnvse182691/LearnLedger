@@ -31,22 +31,32 @@ export function Chart() {
             </small>
           </div>
         ))}
-        {months.map((m) => (
+        {months.map((m, index) => (
           <div className="bars" key={m.month} tabIndex={0}>
             {[m.revenue, m.profit].map((v, i) => (
               <i
                 key={i}
                 style={{
+                  animationDelay: index * 24 + "ms",
+                  transformOrigin: v < 0 ? "top" : "bottom",
                   height: pct(Math.abs(v)),
                   bottom: pct(Math.min(0, v) - low),
                 }}
               />
             ))}
             <small>T{Number(m.month.slice(5))}</small>
-            <div className="tip">
-              Doanh thu {money(m.revenue)}
-              <br />
-              Lãi {money(m.profit)}
+            <div className="tip" role="tooltip">
+              <strong>Tháng {m.month.split("-").reverse().join("/")}</strong>
+              <span>
+                Doanh thu <b>{money(m.revenue)}</b>
+              </span>
+
+              <span>
+                Lãi{" "}
+                <b className={m.profit < 0 ? "bad" : "good"}>
+                  {money(m.profit)}
+                </b>
+              </span>
             </div>
           </div>
         ))}

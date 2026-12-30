@@ -242,9 +242,7 @@
     flex-direction: column;
     gap: 12px;
   }
-  .bars:nth-last-child(6) .tip {
-    left: 0;
-  }
+
   .urgent button {
     gap: 8px;
   }
@@ -253,7 +251,8 @@
   }
   .toast {
     bottom: 96px;
-    max-width: 95%;
+    right: 16px;
+    max-width: calc(100% - 32px);
     width: max-content;
   }
   dialog {
@@ -307,15 +306,14 @@
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  dialog::backdrop {
     animation: none !important;
     transition: none !important;
-    transform: none !important;
   }
-  .toast {
-    left: 0;
-    right: 0;
-    margin: auto;
-    width: fit-content;
+  .card:hover,
+  button:active,
+  a:active {
+    transform: none !important;
   }
 }
