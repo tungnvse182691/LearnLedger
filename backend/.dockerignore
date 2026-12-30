@@ -1,0 +1,8 @@
+*
+!src/
+!src/Api/
+!src/Api/**
+**/bin/
+**/obj/
+**/.env*
+**/*.log
