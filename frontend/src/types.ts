@@ -21,7 +21,7 @@ export const states = {
   huy: "Đã huỷ",
 };
 export const payments = {
-  "chua-thu": "Chưa thu",
+  "chua-thu": "Chưa thanh toán",
   "da-coc": "Đã cọc",
   "da-thu-du": "Đã thu đủ",
 };

@@ -1,6 +1,6 @@
 import { states, payments, type Order } from "./types";
 import { useLedger } from "./context";
-import { days, money, profit, formatDate } from "./ledger";
+import { days, money, outstanding, profit, formatDate } from "./ledger";
 export function OrderList({ rows }: { rows: Order[] }) {
   const { customers, edit } = useLedger();
   return (
@@ -27,7 +27,10 @@ export function OrderList({ rows }: { rows: Order[] }) {
             <strong>{o.courseName}</strong>
             <small>{customers.find((c) => c.id === o.customerId)?.name}</small>
           </span>
-          <span data-label="Giá">{money(o.price)}</span>
+          <span data-label="Giá">
+            {money(o.price)}
+            <small>Chưa thu {money(outstanding(o))}</small>
+          </span>
           <span data-label="Tiền tool">{money(o.toolCost)}</span>
           <strong data-label="Lãi" className={profit(o) < 0 ? "bad" : "good"}>
             {money(profit(o))}

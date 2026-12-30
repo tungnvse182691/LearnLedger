@@ -2,6 +2,8 @@ import type { Order, DashboardSummary, Month } from "./types";
 export const number = (n: number) => n.toLocaleString("vi-VN");
 export const money = (n: number) => number(n) + "đ";
 export const profit = (o: Order) => o.price - o.toolCost - o.otherCost;
+export const outstanding = (o: Pick<Order, "price" | "paidAmount">) =>
+  o.price - o.paidAmount;
 export function date(offset = 0, months = 0) {
   const d = new Date();
   return new Date(
@@ -31,7 +33,7 @@ export function totals(orders: Order[], month = ""): Month {
         tool: t.tool + o.toolCost,
         profit: t.profit + profit(o),
         paid: t.paid + o.paidAmount,
-        due: t.due + o.price - o.paidAmount,
+        due: t.due + outstanding(o),
         done: t.done + Number(o.status === "xong"),
       }),
       { month, revenue: 0, tool: 0, profit: 0, paid: 0, due: 0, done: 0 },

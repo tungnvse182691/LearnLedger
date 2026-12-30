@@ -4,8 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { states, payments, type Editor } from "./types";
-import { schema, defaults, type Fields } from "./form";
-import { number, payment, date } from "./ledger";
+import { collected, schema, defaults, type Fields } from "./form";
+import { number, outstanding, date } from "./ledger";
 import { services } from "./api/services";
 import { Secret } from "./Secret";
 import { MoneyInput } from "./MoneyInput";
@@ -36,6 +36,7 @@ export function EditDialog({
     [busy, lock] = useState(false);
   const {
     register,
+    clearErrors,
     watch,
     setValue,
     handleSubmit,
@@ -45,6 +46,7 @@ export function EditDialog({
     resolver: zodResolver(schema(editor)),
   });
   const v = watch(),
+    paidAmount = collected(v),
     gain = v.price - v.toolCost - v.otherCost;
   async function persist(values?: Fields) {
     lock(true);
@@ -61,7 +63,7 @@ export function EditDialog({
           username,
           password,
           price,
-          paidAmount,
+          paymentStatus,
           toolCost,
           otherCost,
           courseName,
@@ -99,7 +101,7 @@ export function EditDialog({
             note,
             customerId,
             price,
-            paidAmount,
+            paidAmount: collected(values),
             toolCost,
             otherCost,
             courseName,
@@ -107,7 +109,7 @@ export function EditDialog({
             deadline,
             receivedDate,
             credentialId,
-            paymentStatus: payment(price, paidAmount),
+            paymentStatus,
             completedDate: status === "xong" ? completedDate || date() : "",
           });
       }
@@ -219,23 +221,45 @@ export function EditDialog({
                     ["price", "Giá"],
                     ["toolCost", "Tiền tool"],
                     ["otherCost", "Chi phí khác"],
-                    ["paidAmount", "Đã thu"],
                   ] as const
                 ).map(([k, l]) => (
                   <MoneyInput
                     key={k}
                     label={l}
                     value={v[k]}
-                    set={(n) => setValue(k, n)}
+                    set={(n) => {
+                      setValue(k, n);
+                      if (k === "price") clearErrors("paidAmount");
+                    }}
                   />
                 ))}
-                <div className="wide calc">
-                  Giá {number(v.price)} − Tool {number(v.toolCost)} − Khác{" "}
-                  {number(v.otherCost)} ={" "}
-                  <b className={gain < 0 ? "bad" : "good"}>
-                    Lãi {number(gain)}
-                  </b>
-                </div>
+                <label>
+                  Thanh toán
+                  <select
+                    {...register("paymentStatus", {
+                      onChange: () => {
+                        setValue("paidAmount", 0);
+                        clearErrors("paidAmount");
+                      },
+                    })}
+                  >
+                    {Object.entries(payments).map(([k, t]) => (
+                      <option key={k} value={k}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <MoneyInput
+                  label="Đã thu"
+                  value={paidAmount}
+                  disabled={v.paymentStatus !== "da-coc"}
+                  set={(n) =>
+                    setValue("paidAmount", n, {
+                      shouldValidate: !!errors.paidAmount,
+                    })
+                  }
+                />
                 <label>
                   Trạng thái
                   <select {...register("status")}>
@@ -246,11 +270,18 @@ export function EditDialog({
                     ))}
                   </select>
                 </label>
-                <div>
-                  Thanh toán
-                  <p className={v.paidAmount ? "payment good" : "payment"}>
-                    {payments[payment(v.price, v.paidAmount)]}
-                  </p>
+                <div className="wide calc">
+                  Giá {number(v.price)} − Tool {number(v.toolCost)} − Khác{" "}
+                  {number(v.otherCost)} ={" "}
+                  <b className={gain < 0 ? "bad" : "good"}>
+                    Lãi {number(gain)}
+                  </b>
+                  {paidAmount <= v.price && (
+                    <div>
+                      Chưa thu{" "}
+                      {number(outstanding({ price: v.price, paidAmount }))}đ
+                    </div>
+                  )}
                 </div>
                 <label>
                   Ngày nhận *<input type="date" {...register("receivedDate")} />

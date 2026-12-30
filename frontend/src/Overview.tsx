@@ -1,7 +1,7 @@
 import { TrendingUp, Wallet, Clock3, Coins, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLedger } from "./context";
-import { days } from "./ledger";
+import { active, days, outstanding } from "./ledger";
 import { OrderList } from "./OrderList";
 import { Empty } from "./Empty";
 import { Chart } from "./Chart";
@@ -38,9 +38,8 @@ export function Overview() {
             </strong>
             <small>
               {last === null ? (
-                orders.filter(
-                  (o) => o.status !== "huy" && o.price > o.paidAmount,
-                ).length + " đơn chưa thu đủ"
+                active(orders).filter((o) => outstanding(o) > 0).length +
+                " đơn chưa thu đủ"
               ) : last ? (
                 <>
                   <b

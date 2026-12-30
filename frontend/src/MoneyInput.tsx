@@ -3,16 +3,19 @@ export function MoneyInput({
   label,
   value,
   set,
+  disabled = false,
 }: {
   label: string;
   value: number;
   set: (n: number) => void;
+  disabled?: boolean;
 }) {
   return (
     <label>
       {label}
       <input
         inputMode="numeric"
+        disabled={disabled}
         value={number(value)}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {

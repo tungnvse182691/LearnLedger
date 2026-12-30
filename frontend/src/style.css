@@ -158,8 +158,7 @@ small {
 .secondary,
 input,
 select,
-textarea,
-.payment {
+textarea {
   @apply bg-panel border border-line rounded-xl px-3 py-2;
 }
 input,
@@ -631,7 +630,6 @@ footer {
 form input,
 form select,
 textarea,
-.payment,
 .calc {
   background: var(--color-base);
   margin-top: 8px;
@@ -644,10 +642,9 @@ textarea,
   border-radius: 12px;
   padding: 12px;
 }
-.payment {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
+form input:disabled {
+  color: var(--color-sub);
+  cursor: not-allowed;
 }
 footer {
   justify-content: flex-end;
