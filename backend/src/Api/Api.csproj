@@ -5,7 +5,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Security/learnledger.png" LogicalName="learnledger.png" />
     <None Update="supabase-ca.crt" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="MailKit" Version="5.2.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />

@@ -9,24 +9,13 @@ namespace Api.Security;
 
 public partial record AccountMail(string To, string Subject, string Code, string? DisplayName = null, bool Recovery = false)
 {
-    public const string LogoId = "logo@learnledger";
-    public static readonly byte[] Logo = ReadLogo();
-
-    static byte[] ReadLogo()
-    {
-        using var resource = typeof(AccountMail).Assembly.GetManifestResourceStream("learnledger.png")!;
-        using var buffer = new MemoryStream();
-        resource.CopyTo(buffer);
-        return buffer.ToArray();
-    }
-
     public override string ToString() => "LearnLedger OTP";
     public static void Configure(WebApplicationBuilder builder)
     {
         var config = builder.Configuration;
         var key = config["RESEND_API_KEY"];
         var account = config["GMAIL_USERNAME"];
-        var password = config["GMAIL_APP_PASSWORD"];
+        var password = string.Concat((config["GMAIL_APP_PASSWORD"] ?? "").Where(c => !char.IsWhiteSpace(c)));
         if (!string.IsNullOrWhiteSpace(key))
         {
             if (!MailAddress.TryCreate(config["RESEND_FROM"], out var from))
@@ -40,7 +29,8 @@ public partial record AccountMail(string To, string Subject, string Code, string
                 new ResendSender(sp.GetRequiredService<IHttpClientFactory>(), $"LearnLedger <{from.Address}>"));
         }
         else if (MailAddress.TryCreate(account, out var gmail) && gmail.Address == account && !string.IsNullOrWhiteSpace(password))
-            builder.Services.AddSingleton<IMailTransport>(new GmailSender(account, password));
+            builder.Services.AddSingleton<IMailTransport>(sp =>
+                new GmailSender(account, password, sp.GetRequiredService<ILoggerFactory>().CreateLogger("LearnLedger.Mail")));
         else if (builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(account) && string.IsNullOrWhiteSpace(password))
         {
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LearnLedger", "DevMail");
@@ -67,7 +57,7 @@ public sealed class LocalMail(string folder) : IMailSender
     }
 }
 
-public sealed class GmailSender(string account, string password) : IMailTransport
+public sealed class GmailSender(string account, string password, ILogger log) : IMailTransport
 {
     public static MimeMessage Compose(AccountMail mail, string from)
     {
@@ -75,9 +65,6 @@ public sealed class GmailSender(string account, string password) : IMailTranspor
         message.From.Add(new MailboxAddress("LearnLedger", from));
         message.To.Add(new MailboxAddress("", mail.To));
         var body = new BodyBuilder { TextBody = mail.Text, HtmlBody = mail.Html };
-        var image = body.LinkedResources.Add("learnledger.png", AccountMail.Logo, new ContentType("image", "png"));
-        image.ContentId = AccountMail.LogoId;
-        image.ContentDisposition = new ContentDisposition(ContentDisposition.Inline);
         message.Body = body.ToMessageBody();
         return message;
     }
@@ -88,10 +75,17 @@ public sealed class GmailSender(string account, string password) : IMailTranspor
         using var smtp = new MailKit.Net.Smtp.SmtpClient { Timeout = 15000 };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         await smtp.ConnectAsync("smtp.gmail.com", 587, SecureSocketOptions.StartTls, timeout.Token);
         await smtp.AuthenticateAsync(account, password, timeout.Token);
         await smtp.SendAsync(message, timeout.Token);
-        await smtp.DisconnectAsync(true, timeout.Token);
+        log.LogInformation("Gmail SMTP accepted at {AcceptedAt:O} after {ElapsedMs} ms",
+            DateTimeOffset.UtcNow, (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        try { await smtp.DisconnectAsync(true, timeout.Token); }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or MailKit.ProtocolException)
+        {
+            log.LogWarning("Gmail SMTP disconnect after acceptance failed ({ErrorType})", ex.GetType().Name);
+        }
     }
 }
 
@@ -106,9 +100,7 @@ public sealed class ResendSender(IHttpClientFactory clients, string from) : IMai
             to = new[] { mail.To },
             subject = mail.Subject + " | LearnLedger",
             mail.Html,
-            mail.Text,
-            attachments = new[] { new { filename = "learnledger.png", content = Convert.ToBase64String(AccountMail.Logo),
-                content_id = AccountMail.LogoId, content_type = "image/png" } }
+            mail.Text
         }, ct);
         response.EnsureSuccessStatusCode();
     }
@@ -128,9 +120,10 @@ sealed class MailQueue(IMailTransport sender, ILoggerFactory logs) : BackgroundS
         await foreach (var mail in queue.Reader.ReadAllAsync(stoppingToken))
         {
             try { await sender.DeliverAsync(mail, stoppingToken); }
-            catch (Exception) when (!stoppingToken.IsCancellationRequested)
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                log.LogError("Gửi email LearnLedger thất bại. Kiểm tra kết nối và cấu hình email.");
+                var status = ex is MailKit.Net.Smtp.SmtpCommandException smtp ? (int)smtp.StatusCode : (int?)null;
+                log.LogError("Gửi email LearnLedger thất bại ({ErrorType}, SMTP {Status})", ex.GetType().Name, status);
             }
         }
     }

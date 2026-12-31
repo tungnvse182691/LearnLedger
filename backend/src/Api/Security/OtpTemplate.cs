@@ -48,7 +48,19 @@ public partial record AccountMail
                 <tr><td align="center" style="padding:0 0 24px;">
                   <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0">
                     <tr>
-                      <td width="44" height="44" align="center" valign="middle" style="width:44px;height:44px;font-size:0;line-height:0;"><img src="cid:{LogoId}" width="44" alt="" style="display:block;border:0;width:44px;height:auto;"></td>
+                      <td width="44" height="44" align="center" valign="middle" bgcolor="#1A1E26" style="width:44px;height:44px;border-radius:9px;background-color:#1A1E26;font-size:0;line-height:0;">
+                        <table role="presentation" width="24" cellspacing="0" cellpadding="0" border="0" style="width:24px;border-collapse:separate;">
+                          <tr><td style="border-left:5px solid #FFFFFF;border-bottom:5px solid #FFFFFF;border-radius:2px;padding:7px 0 3px 3px;">
+                            <table role="presentation" width="16" cellspacing="0" cellpadding="0" border="0">
+                              <tr><td height="3" bgcolor="#F0A840" style="height:3px;line-height:3px;font-size:1px;border-radius:2px;">&nbsp;</td></tr>
+                              <tr><td height="4" style="height:4px;line-height:4px;font-size:1px;">&nbsp;</td></tr>
+                              <tr><td height="3" bgcolor="#F0A840" style="height:3px;line-height:3px;font-size:1px;border-radius:2px;">&nbsp;</td></tr>
+                              <tr><td height="4" style="height:4px;line-height:4px;font-size:1px;">&nbsp;</td></tr>
+                              <tr><td height="3" bgcolor="#F0A840" style="height:3px;line-height:3px;font-size:1px;border-right:5px solid #1A1E26;border-radius:2px;">&nbsp;</td></tr>
+                            </table>
+                          </td></tr>
+                        </table>
+                      </td>
                       <td valign="middle" style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:30px;font-weight:bold;letter-spacing:-0.8px;color:#1A1E26;">Learn<span style="color:#A85B08;">Ledger</span></td>
                     </tr>
                   </table>

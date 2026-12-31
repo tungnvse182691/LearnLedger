@@ -187,7 +187,7 @@ public class MultiUserTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ProviderSelectionAndInlineGmailLogo(bool hasResend)
+    public async Task ProviderSelectionAndImageIndependentLogo(bool hasResend)
     {
         await using var f = new ApiFactory(production: true, missingKey: !hasResend, gmail: true);
         using var client = f.Start();
@@ -197,11 +197,11 @@ public class MultiUserTests
         var mail = new AccountMail(ApiFactory.NewEmail(), "Xác thực email", "012345");
         using var message = GmailSender.Compose(mail, "sender@example.invalid");
         Assert.Equal("LearnLedger", message.From.Mailboxes.Single().Name);
-        Assert.True(message.HtmlBody!.Contains("cid:" + AccountMail.LogoId) && message.HtmlBody.Contains(mail.Code));
+        Assert.True(message.HtmlBody!.Contains("#F0A840") && message.HtmlBody.Contains(mail.Code));
         Assert.True(message.TextBody!.Contains(mail.Code) && message.TextBody.Contains("10 phút"));
-        var logo = message.BodyParts.Single(p => p.ContentId == AccountMail.LogoId);
-        Assert.Equal("image/png", logo.ContentType.MimeType);
-        Assert.False(logo.IsAttachment);
+        Assert.DoesNotContain("cid:", message.HtmlBody);
+        Assert.DoesNotContain("<img", message.HtmlBody);
+        Assert.Empty(message.Attachments);
     }
 
     [Fact]
@@ -283,9 +283,8 @@ public class MultiUserTests
             Valid = request.Method == HttpMethod.Post && request.RequestUri?.AbsoluteUri == "https://api.resend.com/emails"
                 && body.GetProperty("to").GetArrayLength() == 1 && body.GetProperty("from").GetString()!.Contains("LearnLedger")
                 && body.GetProperty("subject").GetString()!.Contains("Xác thực")
-                && body.GetProperty("html").GetString()!.Contains("cid:" + AccountMail.LogoId)
-                && body.GetProperty("attachments")[0].GetProperty("content_id").GetString() == AccountMail.LogoId
-                && body.GetProperty("attachments")[0].GetProperty("content").GetBytesFromBase64().Length > 100
+                && body.GetProperty("html").GetString()!.Contains("#F0A840")
+                && !body.TryGetProperty("attachments", out _)
                 && body.GetProperty("text").GetString()!.Contains("10 phút");
             return new HttpResponseMessage(OK);
         }
