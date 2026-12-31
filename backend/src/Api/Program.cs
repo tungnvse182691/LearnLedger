@@ -3,7 +3,7 @@ using Api.Features;
 using Api.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -40,10 +40,12 @@ AccountMail.Configure(builder);
 builder.Services.AddSingleton(new OtpCodes(Required("CREDENTIAL_KEY")));
 builder.Services.AddSingleton(new CredentialCipher(Required("CREDENTIAL_KEY")));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+var sessions = new SessionProtector(Required("DATA_PROTECTION_KEY"))
+    .CreateProtector("LearnLedger.Cookie.v1." + builder.Environment.EnvironmentName);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
     o.Cookie.Name = dev ? "LearnLedger" : "__Host-LearnLedger";
+    o.TicketDataFormat = new TicketDataFormat(sessions);
     o.Cookie.HttpOnly = true;
     o.Cookie.Path = "/";
     o.Cookie.SecurePolicy = dev ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;

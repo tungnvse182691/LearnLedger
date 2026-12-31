@@ -10,6 +10,7 @@ Cần .NET SDK 10. Chạy lệnh từ thư mục `backend`. Trên máy đã cài
 | --- | --- |
 | `DATABASE_URL` | Chuỗi kết nối dạng Npgsql với Host, Port, Database, Username và Password. Dùng Supabase Session pooler cổng 5432 với role riêng của API. |
 | `CREDENTIAL_KEY` | Base64 của đúng 32 byte ngẫu nhiên. Sao lưu an toàn trước khi lưu dữ liệu. Thay khoá phải giải mã và mã hoá lại dữ liệu cũ. |
+| `DATA_PROTECTION_KEY` | Base64 của 32 byte ngẫu nhiên, độc lập với CREDENTIAL_KEY. Giữ cố định giữa các lần deploy và replica cùng môi trường. Thay khóa sẽ kết thúc mọi phiên. |
 | `RESEND_API_KEY` | Khi có khóa, ưu tiên gửi qua Resend. |
 | `RESEND_FROM` | Địa chỉ gửi đã xác minh, bắt buộc khi dùng Resend. |
 | `GMAIL_USERNAME` | Địa chỉ tài khoản Gmail khi không cấu hình Resend. |
@@ -50,7 +51,7 @@ dotnet ef migrations script --project src/Api --no-transactions -o obj/initial.s
 
 ## Hợp đồng HTTP
 
-Các API dữ liệu và logout yêu cầu cookie phiên. Gửi JSON camelCase, ID dạng UUID, ngày dạng YYYY-MM-DD và tiền nguyên VND. Khi dùng trình duyệt cần gửi credentials. Phiên có thời hạn 8 giờ, mất hiệu lực khi tiến trình khởi động lại do khoá bảo vệ cookie nằm trong bộ nhớ. Production dùng HttpOnly, Secure, SameSite=None. Khi nối FE cần kiểm tra chính sách cookie bên thứ ba trên trình duyệt đích.
+Các API dữ liệu và logout yêu cầu cookie phiên. Gửi JSON camelCase, ID dạng UUID, ngày dạng YYYY-MM-DD và tiền nguyên VND. Khi dùng trình duyệt cần gửi credentials. Phiên có thời hạn 8 giờ, vẫn hợp lệ sau khi khởi động lại với cùng DATA_PROTECTION_KEY và môi trường. Cookie dùng TicketDataFormat với AES-256-GCM, khóa dẫn xuất theo môi trường. Mỗi yêu cầu vẫn kiểm tra phiên bản phiên trong DB. Production dùng HttpOnly, Secure, SameSite=None. Khi nối FE cần kiểm tra chính sách cookie bên thứ ba trên trình duyệt đích.
 
 | Phương thức | Đường dẫn | Kết quả |
 | --- | --- | --- |

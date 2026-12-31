@@ -12,6 +12,37 @@ public class SecurityTests
         client.PostAsJsonAsync(Login, new { email, password });
 
     [Fact]
+    public async Task SessionSurvivesNewHostAndRejectsRotatedKey()
+    {
+        var key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var sqlite = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False";
+        await using var keeper = new Microsoft.Data.Sqlite.SqliteConnection(sqlite);
+        await keeper.OpenAsync();
+        string cookie;
+        Guid id;
+        await using (var first = new ApiFactory(sessionKey: key, sqlite: sqlite))
+        {
+            using var client = first.Start();
+            var login = await SignIn(client, first.Password);
+            Assert.Equal(OK, login.StatusCode);
+            id = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("user").GetProperty("id").GetGuid();
+            cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        }
+        foreach (var sameKey in new[] { true, false })
+        {
+            await using var restarted = new ApiFactory(sessionKey: sameKey ? key : null, sqlite: sqlite);
+            using var client = restarted.CreateClient();
+            client.DefaultRequestHeaders.Add("Cookie", cookie);
+            var response = await client.GetAsync("/api/auth/me");
+            Assert.Equal(OK, response.StatusCode);
+            var session = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(sameKey, session.GetProperty("authenticated").GetBoolean());
+            if (sameKey) Assert.Equal(id, session.GetProperty("user").GetProperty("id").GetGuid());
+            Assert.Equal(sameKey ? OK : Unauthorized, (await client.GetAsync("/api/orders")).StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task AllDataRoutesRequireAuthentication()
     {
         await using var factory = new ApiFactory();

@@ -12,9 +12,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Api.Tests;
 
-sealed class ApiFactory(bool production = false, bool live = false, bool missingKey = false, bool gmail = false, string? pickup = null) : WebApplicationFactory<Program>
+sealed class ApiFactory(bool production = false, bool live = false, bool missingKey = false, bool gmail = false, string? pickup = null, string? sessionKey = null, string? sqlite = null) : WebApplicationFactory<Program>
 {
-    readonly SqliteConnection connection = new("Data Source=:memory:");
+    readonly SqliteConnection connection = new(sqlite ?? "Data Source=:memory:");
     public readonly Inbox Inbox = new();
     public static string NewEmail() => $"ll-qa-{Guid.NewGuid():N}@example.invalid";
     public readonly string Email = live ? NewEmail() : "tester@example.invalid";
@@ -31,6 +31,7 @@ sealed class ApiFactory(bool production = false, bool live = false, bool missing
         builder.UseSetting("GMAIL_USERNAME", gmail ? "sender@example.invalid" : "");
         builder.UseSetting("GMAIL_APP_PASSWORD", gmail ? Guid.NewGuid().ToString("N") : "");
         builder.UseSetting("CREDENTIAL_KEY", Key);
+        builder.UseSetting("DATA_PROTECTION_KEY", sessionKey ?? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         if (!live) builder.UseSetting("DATABASE_URL", Connection);
         builder.ConfigureLogging(log => log.AddProvider(Logs));
         builder.UseSetting("CORS_ORIGINS", production ? "https://learnledger-theta.vercel.app" : "https://learnledger-theta.vercel.app,http://localhost:5173");
