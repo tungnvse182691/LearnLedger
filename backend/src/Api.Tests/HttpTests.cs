@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Xunit;
+using Microsoft.AspNetCore.Hosting;
 using static System.Net.HttpStatusCode;
 
 namespace Api.Tests;
@@ -28,6 +29,20 @@ public class HttpTests(Xunit.Abstractions.ITestOutputHelper output)
             values.Sort();
             output.WriteLine($"TIMING {url} n={samples} median={(values[14] + values[15]) / 2:F1} p95={values[28]:F1} ms");
         }
+    }
+
+    [Fact]
+    public async Task RenderEdgeAvoidsRedirectLoopOnlyOnAssignedHost()
+    {
+        await using var factory = new ApiFactory(production: true);
+        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("RENDER", "true")
+            .UseSetting("RENDER_EXTERNAL_HOSTNAME", "ll-test.onrender.com"));
+        using var client = host.CreateClient(new() { AllowAutoRedirect = false });
+        var me = await client.GetAsync("http://ll-test.onrender.com/api/auth/me");
+        Assert.Equal(OK, me.StatusCode);
+        Assert.True(me.Headers.Contains("Strict-Transport-Security"));
+        Assert.Equal(PermanentRedirect, (await client.GetAsync("http://other.onrender.com/api/auth/me")).StatusCode);
+        Assert.Equal(OK, (await client.GetAsync("http://localhost/health")).StatusCode);
     }
 
     [Fact]

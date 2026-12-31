@@ -127,4 +127,12 @@ finally { Remove-Item Env:LEARNLEDGER_LIVE_TEST }
 
 Để đo HTTP với dữ liệu thử trên, đặt thêm `LEARNLEDGER_TIMING=1`, chạy test live với `-c Release --logger "console;verbosity=detailed"`. Mỗi API chạy 3 lượt làm nóng và 30 lượt đo tuần tự, tính tới khi đọc hết nội dung HTTP. Xem các dòng TIMING cho trung vị và p95.
 
-Docker dùng build context là thư mục `backend`. Chạy `docker build -t learnledger-api .` khi Docker đang hoạt động. Khi triển khai Render sau này đặt health check là `/health`, cung cấp các biến ở trên và chỉ dùng origin production. Chưa nối frontend, chưa triển khai Render.
+## Triển khai Render
+
+Tạo Web Service Docker từ nhánh `main`, với Root Directory là `backend`, Dockerfile là `./Dockerfile`, build context là `.` và Health Check Path là `/health`. Có thể chạy `docker build -t learnledger-api .` trong thư mục `backend` để kiểm tra bản dựng.
+
+Đặt `DATABASE_URL`, `CREDENTIAL_KEY`, `DATA_PROTECTION_KEY` và `CORS_ORIGINS` trong môi trường của dịch vụ. Origin production duy nhất là `https://learnledger-theta.vercel.app`. Giữ nguyên hai khóa qua các lần triển khai. Không đưa tệp môi trường vào Docker image.
+
+[Render xử lý TLS tại bộ cân bằng tải](https://render.com/docs/web-services#tls-termination). Khi Render tự cấp `RENDER=true` và `RENDER_EXTERNAL_HOSTNAME`, ứng dụng nhận diện HTTPS trên đúng tên miền công khai đó. Không dùng địa chỉ IP do trình duyệt tự khai báo để tính giới hạn đăng nhập. Sau triển khai, kiểm tra `GET /health` trả 200, `GET /api/auth/me` trả 200 kèm `authenticated=false` khi chưa có cookie, và `GET /api/orders` trả 401. Các yêu cầu HTTPS này không được chuyển hướng lặp.
+
+[Render Free chặn SMTP trên cổng 587](https://render.com/docs/free). Để gửi OTP từ gói này, đặt `RESEND_API_KEY` và `RESEND_FROM` đã xác minh để dùng HTTPS. Riêng `GMAIL_USERNAME` và `GMAIL_APP_PASSWORD` chỉ dùng được khi môi trường cho phép kết nối SMTP. Phải kiểm tra OTP trong hộp thư thật vì phản hồi 202 không xác nhận thư đã đến.

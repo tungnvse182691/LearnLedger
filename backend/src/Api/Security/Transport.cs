@@ -33,6 +33,19 @@ public static class Transport
         if (!app.Environment.IsDevelopment())
         {
             app.UseForwardedHeaders();
+            // Render enforces HTTPS at its edge and forwards plain HTTP to Kestrel.
+            // Scope this to the provider-assigned public host, never arbitrary forwarded IPs.
+            var renderHost = app.Configuration["RENDER_EXTERNAL_HOSTNAME"];
+            if (app.Configuration["RENDER"] == "true" &&
+                renderHost?.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                app.Use((ctx, next) =>
+                {
+                    if (string.Equals(ctx.Request.Host.Host, renderHost, StringComparison.OrdinalIgnoreCase))
+                        ctx.Request.Scheme = Uri.UriSchemeHttps;
+                    return next(ctx);
+                });
+            }
             app.UseHsts();
             // Keep Render's unauthenticated liveness check reachable on the internal HTTP port.
             app.UseWhen(ctx => ctx.Request.Path != "/health", branch => branch.UseHttpsRedirection());
